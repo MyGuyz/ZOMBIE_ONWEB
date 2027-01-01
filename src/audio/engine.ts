@@ -46,13 +46,18 @@ export class AudioEngine {
     this.music = ctx.createGain();
     this.amb = ctx.createGain();
     this.echo = ctx.createGain();
-    const conv = ctx.createConvolver();
-    const [l, r] = impulse(1.5);
-    const ir = ctx.createBuffer(2, l.length, SR);
-    ir.copyToChannel(l, 0);
-    ir.copyToChannel(r, 1);
-    conv.buffer = ir;
-    this.echo.connect(conv).connect(this.sfx);
+    try {
+      // ConvolverNode รับเฉพาะ buffer ที่ sample rate เท่ากับเครื่อง (มือถือ/คอมส่วนใหญ่ 48000 ไม่ใช่ 44100)
+      const conv = ctx.createConvolver();
+      const [l, r] = impulse(1.5, ctx.sampleRate);
+      const ir = ctx.createBuffer(2, l.length, ctx.sampleRate);
+      ir.copyToChannel(l, 0);
+      ir.copyToChannel(r, 1);
+      conv.buffer = ir;
+      this.echo.connect(conv).connect(this.sfx);
+    } catch (e) {
+      console.warn('ใช้เสียงก้องไม่ได้ เล่นเสียงแบบไม่ก้องแทน', e);
+    }
     this.sfx.connect(this.master);
     this.music.connect(this.master);
     this.amb.connect(this.master);

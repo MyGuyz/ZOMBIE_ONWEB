@@ -4,6 +4,7 @@ import { PROPS } from '../src/config/props.ts';
 import { segAabb, segCircle } from '../src/core/math.ts';
 import { pushOut } from '../src/sim/collision.ts';
 import { World } from '../src/sim/world.ts';
+import { impulse } from '../src/audio/synth.ts';
 import { KF, ZS, type Ev, type Fx } from '../src/sim/types.ts';
 import { botCommand, checkSane } from './helpers.ts';
 
@@ -220,4 +221,15 @@ describe('ไม่มีใครติดจนเวฟค้าง', () => {
       expect(near < 3 || hitZone).toBe(true);
     });
   }
+});
+
+describe('เสียง', () => {
+  it('reverb impulse follows the device sample rate', () => {
+    // ConvolverNode โยน error ถ้า rate ไม่ตรงเครื่อง ทำให้เงียบทั้งเกม (เคยพังที่ 48000)
+    for (const rate of [44100, 48000, 96000]) {
+      const [l, r] = impulse(1.5, rate);
+      expect(l.length).toBe(Math.ceil(1.5 * rate));
+      expect(r.every(Number.isFinite)).toBe(true);
+    }
+  });
 });

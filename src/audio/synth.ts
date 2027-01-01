@@ -422,17 +422,17 @@ export function noiseLoop(sec: number, lp: number, hp: number): Buf {
   return out.map((v) => v / (m || 1)) as Buf;
 }
 
-export function impulse(sec: number): [Buf, Buf] {
+export function impulse(sec: number, rate = SR): [Buf, Buf] {
   const mk = (): Buf => {
-    const b = buf(sec);
+    const b: Buf = new Float32Array(Math.ceil(sec * rate));
     let l = 0;
     for (let i = 0; i < b.length; i++) {
-      const t = i / SR;
+      const t = i / rate;
       l += (noise() - l) * (0.5 * Math.exp(-t * 2.2) + 0.04);
       b[i] = l * Math.exp(-t * 4.2);
     }
     // เสียงสะท้อนจากตึกช่วงแรก
-    for (const t of [0.031, 0.057, 0.083, 0.126]) b[Math.floor((t + Math.abs(noise()) * 0.006) * SR)] = 0.8 * Math.exp(-t * 8);
+    for (const t of [0.031, 0.057, 0.083, 0.126]) b[Math.floor((t + Math.abs(noise()) * 0.006) * rate)] = 0.8 * Math.exp(-t * 8);
     return b;
   };
   return [mk(), mk()];
