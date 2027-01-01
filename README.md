@@ -52,17 +52,21 @@ npm run deploy
 | เมาส์, คลิกซ้าย | เล็ง, ยิง |
 | คลิกขวา หรือ F | ตีใกล้ |
 | 1 2 3 หรือล้อเมาส์ | สลับอาวุธ |
+| Space หรือ Shift | พุ่งหลบ |
 | R, G, Q | รีโหลด, ระเบิดมือ, Adrenaline |
+| X | วางป้อมปืน |
+| 4 5 6 | เลือกการ์ดพลังหลังจบเวฟ |
 | E | เปิดร้าน ชุบเพื่อน เปิดกับดัก |
 | T หรือคลิกกลาง | ปักหมุดบอกเพื่อน |
 | N | เริ่มเวฟเลย |
+| M | ปิดเปิดเสียง |
 | Esc | หยุดเกม |
 
 **มือถือ:** ลากนิ้วฝั่งซ้ายเพื่อเดิน กดปุ่มยิงค้างให้เกมเล็งเอง หรือลากปุ่มยิงเพื่อเล็งเอง แตะแผนที่เพื่อปักหมุด
 
 ## ใส่โมเดลและเสียงจริง
 
-ตอนนี้โมเดลและเสียงทั้งหมดสร้างด้วยโค้ด อยากเปลี่ยนชิ้นไหนก็วางไฟล์ตามชื่อแล้วรันใหม่ ไม่ต้องแก้โค้ด ไฟล์ที่ไม่มีหรือเสียจะใช้ของในตัวแทน
+โมเดลในเกมปั้นด้วยสคริปต์ใน `tools/art` ส่วนเสียงสังเคราะห์ด้วยโค้ด อยากเปลี่ยนชิ้นไหนก็วางไฟล์ตามชื่อแล้วรันใหม่ ไม่ต้องแก้โค้ด ไฟล์ที่ไม่มีหรือเสียจะใช้ของในตัวแทน
 
 **โมเดล:** `assets/models/<ชื่อ>.glb`
 
@@ -70,7 +74,7 @@ npm run deploy
 | --- | --- |
 | ผู้เล่น | `player` |
 | ซอมบี้ | `walker` `runner` `brute` `spitter` `bloater` `golden` `titan` `pret` `krasue` |
-| อาวุธ | `mp5` `spas` `ak` `m249` `bangfai` `m1911` `magnum` `uzi` `knife` `eto` `axe` |
+| อาวุธ | `m4` `mp5` `spas` `ak` `awm` `m249` `flame` `bangfai` `m1911` `magnum` `uzi` `knife` `bat` `eto` `axe` |
 | ของในฉาก | `barrel` `taxi` `taxig` `sedan` `tuktuk` `crate` `sandbag` `jersey` `lamp` `pole` `tree` `planter` `stall` `vending` `dumpster` `panel` `tent` `container` `flood` `shrine` `pump` `foodtruck` `clock` `tires` |
 
 - ตัวละคร: หันหน้าไปทาง +Z ขนาดเท่าไรก็ได้ เกมปรับความสูงให้ ชื่อคลิปท่าทางต้องมีคำว่า `idle` `walk` `run` `attack` `death`
@@ -80,13 +84,29 @@ npm run deploy
 
 | ชนิด | ชื่อไฟล์ |
 | --- | --- |
-| ปืน | `shot_mp5` `shot_uzi` `shot_m1911` `shot_magnum` `shot_ak` `shot_m249` `shot_spas` `shot_bangfai` `reload_out` `reload_in` `shell_in` `pump` `dry` `shell` |
+| ปืน | `shot_m4` `shot_awm` `shot_flame` `shot_mp5` `shot_uzi` `shot_m1911` `shot_magnum` `shot_ak` `shot_m249` `shot_spas` `shot_bangfai` `reload_out` `reload_in` `shell_in` `pump` `dry` `shell` |
 | ระเบิดและการโจมตี | `explosion` `boom_acid` `swing` `hit_flesh` `hit_melee` `hit_wall` `hit_metal` |
 | ซอมบี้ | `zombie_a` `zombie_b` `zombie_c` `zombie_attack` `zombie_die` `runner` `boss_roar` `krasue` `spit` `splash` `slam` |
 | ผู้เล่น | `hurt` `down` `revive` `heartbeat` `footstep` `pickup` `coin` `buy` `drink` |
 | เหตุการณ์ | `wave_start` `wave_clear` `siren` `alarm` `zap` `supply` `barrier_hit` `barrier_down` `barrier_up` `adren_ready` `adren_on` |
 
 รายชื่อครบอยู่ใน `src/audio/synth.ts`
+
+## ปั้นโมเดลใหม่
+
+ไม่ต้องทำถ้าแค่เล่นหรือ build ไฟล์ที่อบเสร็จอยู่ใน `assets/` แล้ว ต้องมี Python 3.13 กับแพ็กเกจ `bpy`, `numpy`, `pillow`
+
+```bash
+python tools/art/sets.py assets/sets cars
+```
+
+เปลี่ยน `cars` เป็น `props` `big` `weapons` ได้ ส่วนหน้าตึกใช้ `python tools/art/sets.py assets/tex facades` ใส่ `GEO=1` ข้างหน้าเพื่อดูแต่รูปทรงแบบเร็ว
+
+## ที่มาของโมเดล
+
+- รูปร่างคนพื้นฐาน: MakeHuman (CC0)
+- ท่าเดิน วิ่ง ตี ล้ม: Mesh2Motion (CC0)
+- เสื้อผ้า อุปกรณ์ อาวุธ รถ ตึก พื้นถนน และ texture ทั้งหมด สร้างในโปรเจกต์นี้
 
 ## คำสั่งอื่น
 

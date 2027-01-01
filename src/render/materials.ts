@@ -144,6 +144,9 @@ export function ground(q: Quality, map: THREE.Texture | null, detail: THREE.Text
       .replace('#include <color_fragment>', `#include <color_fragment>
         { vec2 pu = vWPos.xz/(uHalf*2.0)+0.5; vec4 pt = texture2D(tPaint, vec2(pu.x, 1.0-pu.y));
           float mac = fbm(vWPos.xz*0.13+4.0); float fine = dot(diffuseColor.rgb, vec3(0.333));
+          #ifdef USE_MAP
+          { vec2 ru = mat2(0.8,0.6,-0.6,0.8)*vMapUv*0.73+0.37; vec3 alt = texture2D(map, ru).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, alt, smoothstep(0.35,0.65,vnoise(vWPos.xz*0.21+9.0))); fine = dot(diffuseColor.rgb, vec3(0.333)); } // สลับลายกันเห็นกระเบื้องซ้ำ
+          #endif
           diffuseColor.rgb *= 0.62 + mac*0.72;
           float wear = smoothstep(0.02, 0.10, fine*0.9 + (fbm(vWPos.xz*1.9)-0.45)*0.16);
           diffuseColor.rgb = mix(diffuseColor.rgb, pt.rgb/max(pt.a,0.01)*(0.55+fine*1.6), pt.a*wear);

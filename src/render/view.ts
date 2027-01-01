@@ -415,7 +415,7 @@ export class GameView {
         m.rotation.y += dt * 1.8;
         m.visible = k.ttl > 5 || Math.sin(k.ttl * 14) > -0.2;
       }
-      const pulse = 0.5 + Math.sin(this.time * 4 + k.id) * 0.15;
+      const pulse = (w.map.night ? 0.5 : 0.28) + Math.sin(this.time * 4 + k.id) * 0.1;
       this.decals.draw(DK.glow, k.x, k.z, sup ? 5 : 2, sup ? 5 : 2, 0, PICK_COLOR[k.kind], pulse);
     }
   }
@@ -483,7 +483,7 @@ export class GameView {
       if (m.kind === 'hold') {
         g.beam.visible = true;
         g.beam.position.set(p.x, 0, p.z);
-        this.decals.draw(DK.ring, p.x, p.z, MISSION.holdR * 2, MISSION.holdR * 2, 0, 0xffd21f, 0.9, m.k);
+        this.decals.draw(DK.ring, p.x, p.z, MISSION.holdR * 2, MISSION.holdR * 2, 0, 0xffd21f, 0.5, m.k);
         return;
       }
       if (p.s === 2 && m.kind === 'haul') return;
@@ -522,7 +522,7 @@ export class GameView {
       const st = w.props[s]!;
       if (st.alarm > 0) {
         const p = w.map.props[s]!;
-        this.decals.draw(DK.ring, p.x, p.z, 9, 9, 0, 0xffa21f, 0.5 + Math.sin(this.time * 20) * 0.3, (this.time * 1.6) % 1);
+        this.decals.draw(DK.ring, p.x, p.z, 7, 7, 0, 0xffa21f, 0.16 + Math.sin(this.time * 20) * 0.1, (this.time * 1.6) % 1);
       }
     }
     this.drawMission();

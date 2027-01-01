@@ -147,12 +147,37 @@ def rigid(bone, n):
     return w
 
 
+def keep_low(make):
+    """แนบรุ่นเหลี่ยมน้อยไว้กับชิ้นส่วน: สร้างใหม่ให้ด้านน้อยลง แทนการบีบ mesh ซึ่งทำของกลมกลายเป็นลูกบาศก์"""
+    names = make.__code__.co_varnames
+
+    def go(*a, **k):
+        q = {**dict(zip(names, a)), **k}; p = make(**q)
+        p.v0 = p.v; p.low = lambda: make(**{**q, **shrink(make.__name__, q)})
+        return p
+    return go
+
+
+def shrink(name, q):
+    """จำนวนด้านที่พอดีกับขนาดจริงของชิ้น"""
+    if name == 'prof': return dict(b=0)
+    if name == 'tube':
+        r = float(np.max(q['r'])); return dict(sides=min(q.get('sides', 8), 4 if r < 0.012 else 5 if r < 0.03 else 7 if r < 0.1 else 9))
+    size = q['size']; b = q.get('bevel', 0); r = max(size[0], size[2]) / 2; o = dict(bevel=b if b > min(size) * 0.19 else 0, seg=1)
+    if q['kind'] == 'cyl': o['sides'] = min(q.get('sides', 14), 6 if r < 0.02 else 8 if r < 0.06 else 12 if r < 0.2 else 16)
+    if q['kind'] == 'ball': o['sub'] = min(q.get('sub', 2), 1 if r < 0.03 else 2 if r < 0.2 else 3)
+    return o
+
+
+@keep_low
 def prim(kind, size, at, bone, mat, rot=(0, 0, 0), bevel=0.0, seg=2, **k):
     """ของแข็งมุมมน: กล่อง ทรงกระบอก ทรงกลม (แกน y ขึ้น)"""
     bm = bmesh.new()
     if kind == 'box': bmesh.ops.create_cube(bm, size=1)
     elif kind == 'cyl': bmesh.ops.create_cone(bm, cap_ends=True, segments=k.pop('sides', 14), radius1=0.5, radius2=0.5 * k.pop('taper', 1), depth=1)
     else: bmesh.ops.create_icosphere(bm, subdivisions=k.pop('sub', 2), radius=0.5)
+    if kind == 'cyl':
+        for v in bm.verts: v.co = (v.co.x, v.co.z, -v.co.y)  # bmesh ตั้งแกนที่ z แต่ที่นี่แกนยาวคือ y
     for v in bm.verts: v.co = (v.co.x * size[0], v.co.y * size[1], v.co.z * size[2])
     if bevel:
         bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=seg, affect='EDGES', profile=0.6)
@@ -164,6 +189,7 @@ def prim(kind, size, at, bone, mat, rot=(0, 0, 0), bevel=0.0, seg=2, **k):
     return Part(v @ R.T + np.array(at), f, rigid(bone, len(v)), mat, **k)
 
 
+@keep_low
 def tube(pts, r, bone, mat, sides=8, **k):
     """ท่อโค้งตามจุด รัศมีเปลี่ยนได้"""
     P = np.array(pts, float); n = len(P); r = np.broadcast_to(r, n)

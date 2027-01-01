@@ -63,14 +63,14 @@ export class Stage {
     if (map.night) {
       this.scene.background = new THREE.Color(0x05080c);
       this.scene.fog = new THREE.FogExp2(0x0b1218, 0.026);
-      this.scene.add(new THREE.HemisphereLight(0x7f9db8, 0x24221f, q === 'low' ? 1.9 : 1.25));
+      this.scene.add(new THREE.HemisphereLight(0x7f9db8, 0x24221f, q === 'low' ? 3 : 1.25));
       this.sun = new THREE.DirectionalLight(0x9dbbe0, 1.5);
       this.sun.userData.dir = new THREE.Vector3(-0.5, 1, -0.28);
       this.renderer.toneMappingExposure = 1.35;
     } else {
       this.scene.background = new THREE.Color(0x3b3a40);
       this.scene.fog = new THREE.FogExp2(0xa98873, 0.0115);
-      this.scene.add(new THREE.HemisphereLight(0x9db0cc, 0x54463c, q === 'low' ? 1.5 : 0.85));
+      this.scene.add(new THREE.HemisphereLight(0x9db0cc, 0x54463c, q === 'low' ? 2.7 : 0.85));
       this.sun = new THREE.DirectionalLight(0xffb478, 3.6);
       this.sun.userData.dir = new THREE.Vector3(0.95, 0.72, 0.42);
       this.renderer.toneMappingExposure = 1.05;

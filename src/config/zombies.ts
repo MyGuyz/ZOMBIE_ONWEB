@@ -1,4 +1,4 @@
-/** ตารางสายพันธุ์ซอมบี้ — เพิ่มพันธุ์ใหม่: เพิ่มที่นี่ + รูปร่างใน render/bodies.ts + ท่าใน render/poses.ts */
+/** ตารางสายพันธุ์ซอมบี้ — เพิ่มพันธุ์ใหม่: เพิ่มที่นี่ + โมเดลใน tools/art/roster.py + ท่าใน render/anim.ts */
 
 export type ZombieKind =
   | 'walker' | 'runner' | 'brute' | 'spitter' | 'bloater' | 'golden'

@@ -45,8 +45,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .shade.show { display: grid; }
 
 /* ป้ายไวนิลหน้าร้าน */
-.vinyl { position: relative; transform: rotate(-2.2deg); transform-origin: 12% 0; background: var(--vinyl); color: var(--sign); padding: 20px 26px 12px; border: 5px solid var(--sign); box-shadow: 0 10px 0 -4px rgba(8, 18, 24, .45); animation: hang 1.1s cubic-bezier(.3, 1.5, .5, 1) both; }
-.vinyl h1 { font: 800 clamp(54px, 8vw, 74px)/1.1 var(--disp); letter-spacing: -.02em; }
+.vinyl { position: relative; transform: rotate(-2.2deg); transform-origin: 12% 0; background: var(--vinyl); color: var(--sign); padding: 14px 26px 12px; border: 5px solid var(--sign); box-shadow: 0 10px 0 -4px rgba(8, 18, 24, .45); animation: hang 1.1s cubic-bezier(.3, 1.5, .5, 1) both; }
+.vinyl h1 { font: 800 clamp(54px, 8vw, 74px)/1.36 var(--disp); letter-spacing: -.02em; }
 .vinyl p { color: var(--ink); font: 600 17px/1.4 var(--disp); }
 .rope { position: absolute; bottom: 100%; width: 3px; height: 60vh; background: #e9e2c8; }
 .rope.l { left: 22px; } .rope.r { right: 22px; }
@@ -281,7 +281,8 @@ tr.me td:first-child { color: var(--vinyl); }
 .is-touch .br { bottom: calc(222px + var(--sb)); }
 .is-touch .slots, .is-touch .nades, .is-touch .slot kbd, .is-touch .perks, .is-touch .vrow.ds { display: none; }
 .is-touch .hud .br .ammo { display: block; }
-.is-touch .cards { bottom: auto; top: 50%; transform: translate(-50%, -50%); grid-template-columns: repeat(3, minmax(0, 132px)); width: max-content; max-width: 94vw; z-index: 3; }
+.is-touch .hud:has(.cards.show) .br .ammo, .is-touch .hud:has(.cards.show) .prompt { visibility: hidden; }
+.is-touch .cards { bottom: calc(232px + var(--sb)); transform: translate(-50%, 0); grid-template-columns: repeat(3, minmax(0, 132px)); width: max-content; max-width: 94vw; z-index: 3; }
 .is-touch .cards button { min-height: 0; padding: 8px 9px; } .is-touch .cards span { font-size: 12.5px; }
 .is-touch .vitals { padding: 6px 8px 8px; gap: 4px; } .is-touch .bar.hp { height: 18px; } .is-touch .bar.hp b { font: 700 13px/18px var(--disp); } .is-touch .bar.armor { height: 10px; } .is-touch .bar.armor em { display: none; } .is-touch .who { font-size: 14px; } .is-touch .vrow { grid-template-columns: 16px 1fr; gap: 6px; } .is-touch .vrow .ic { width: 15px; height: 15px; }
 .is-touch .mission { padding: 6px 8px 8px; } .is-touch .mission > span { display: none; } .is-touch .mission > div:first-child { font-size: 13px; gap: 5px; } .is-touch .wave .score { font-size: 14px; }
@@ -303,7 +304,9 @@ tr.me td:first-child { color: var(--vinyl); }
   .is-touch .minimap { width: 92px; height: 92px; }
   .pause { width: 42px; height: 42px; position: absolute; right: 0; top: 100px; } .pause.sound { right: 50px; }
   .tr { grid-template-columns: auto; }
-  .tr .coins { margin-top: 50px; font-size: 19px; }
+  .tr .coins { position: absolute; grid-area: auto; right: 0; top: 152px; font-size: 19px; }
+  .is-touch .wave { width: 104px; } .is-touch .tb-dash { right: calc(20px + var(--sr)); bottom: calc(234px + var(--sb)); } .is-touch .br { bottom: calc(310px + var(--sb)); } .is-touch .cards { bottom: calc(298px + var(--sb)); } .is-touch .cards small { display: none; } .is-touch .cards .ic { width: 20px; height: 20px; }
+  .is-touch .hud:has(.cards.show) .br { visibility: hidden; }
   .item { gap: 9px; padding: 9px; } .buy { min-width: 80px; }
   .item .pic.wide { width: 48px; } .pic .gun { width: 48px; }
   .prompt { font-size: 16px; bottom: 36%; }
@@ -318,7 +321,9 @@ tr.me td:first-child { color: var(--vinyl); }
   .is-touch .br { bottom: calc(18px + var(--sb)); right: calc(50% - 60px); }
   .is-touch .minimap { width: 96px; height: 96px; }
   .is-touch .feed { top: 118px; }
-  .tr .coins { position: absolute; right: 108px; top: 56px; font-size: 19px; }
+  .is-touch .cards { bottom: calc(8px + var(--sb)); left: calc(50% - 56px); grid-template-columns: repeat(3, minmax(0, 122px)); } .is-touch .cards button { padding: 6px 8px; } .is-touch .cards .ic { width: 20px; height: 20px; } .is-touch .cards b { font-size: 15px; } .is-touch .cards span { font-size: 11.5px; } .is-touch .cards small { display: none; }
+  .is-touch .pause { width: 42px; height: 42px; } .is-touch .pause.sound { position: absolute; right: 108px; top: 50px; }
+  .tr .coins { position: absolute; right: 0; top: 104px; font-size: 19px; }
   .pausebox { display: grid !important; grid-template-columns: 1fr 1fr; } .pausebox h2, .pausebox p { grid-column: 1 / -1; }
   .combo { top: 42%; }
   .prompt { bottom: 24%; }

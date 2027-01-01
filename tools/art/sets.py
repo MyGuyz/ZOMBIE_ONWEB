@@ -6,6 +6,22 @@ import numpy as np, bpy
 from characters import *
 
 
+def low_object(ps, dx, name, mats, budget):
+    """รุ่นเหลี่ยมน้อย: ชิ้นพื้นฐานสร้างใหม่ ชิ้นผิวโค้งอิสระค่อยบีบทีละชิ้น"""
+    obs = []
+    for i, p in enumerate(ps):
+        q = p
+        if hasattr(p, 'low') and np.array_equal(p.v0 + [dx, 0, 0], p.v): q = p.low(); q.v = q.v + [dx, 0, 0]; q.item = p.item
+        o = to_object([q], f'{name}{i}', {**mats, id(q.mat): mats[id(p.mat)]}); n = sum(len(f.vertices) - 2 for f in o.data.polygons)
+        decimate(o, n if q is not p or n < 400 else max(300, int(n * 0.3))); obs.append(o)
+    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in obs]; bpy.context.view_layer.objects.active = obs[0]
+    if len(obs) > 1: bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active; n = len(o.data.polygons); cap = int(budget * 1.9)
+    if n > cap: decimate(o, cap)
+    only(o); bpy.ops.object.shade_smooth_by_angle(angle=math.radians(48)); print("low", name, n, "->", len(o.data.polygons), flush=True)
+    return o
+
+
 def bake_set(name, items, out, size, extrude=0.008, mats_only=False):
     """items: {ชื่อ: (ชิ้นส่วน, จำนวนสามเหลี่ยมสูงสุด, extras)}"""
     t0 = time.time(); draft = bool(os.environ.get('DRAFT')); size = size // 2 if draft else size
@@ -20,7 +36,7 @@ def bake_set(name, items, out, size, extrude=0.008, mats_only=False):
         by = {id(p.mat): mats[repr(p.mat)] for p in ps}
         # to_object ต้องการวัสดุครบชุดเพื่อให้ index ตรงกันหลังรวม
         allm = dict(by); [allm.setdefault('k%d' % i, (i, m)) for i, m in mats.values()]; allm = dict(sorted(allm.items(), key=lambda q: q[1][0]))
-        h = to_object(ps, 'h' + n, allm); l = to_object(ps, 'l' + n, allm); decimate(l, items[n][1]); hi_all.append(h); lo_all.append(l)
+        h = to_object(ps, 'h' + n, allm); l = low_object(ps, x, 'l' + n, allm, items[n][1]); hi_all.append(h); lo_all.append(l)
 
     def join(obs):
         bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in obs]; bpy.context.view_layer.objects.active = obs[0]; bpy.ops.object.join(); return bpy.context.view_layer.objects.active
@@ -33,6 +49,7 @@ def bake_set(name, items, out, size, extrude=0.008, mats_only=False):
     bpy.ops.object.select_all(action='DESELECT'); hi.select_set(True); lo.select_set(True); bpy.context.view_layer.objects.active = lo
     px = {}
     for k, ty in (('col', 'EMIT'), ('nor', 'NORMAL'), ('rgh', 'ROUGHNESS')):
+        if os.environ.get('GEO'): px[k] = np.full((64, 64, 3), 150 if k != 'nor' else 128, 'uint8'); continue  # ดูแต่รูปทรง
         im = bpy.data.images.new(k, size, size, is_data=(k != 'col')); tn.image = im; s.cycles.samples = (4 if draft else 12) if k == 'col' else (1 if draft else 4)
         bpy.ops.object.bake(type=ty, use_selected_to_active=True, cage_extrusion=extrude, max_ray_distance=extrude * 2.5, margin=4, normal_space='TANGENT')
         a = np.zeros(size * size * 4, 'f'); im.pixels.foreach_get(a); px[k] = (np.clip(a.reshape(size, size, 4)[::-1, :, :3], 0, 1) * 255 + 0.5).astype('uint8')
@@ -82,9 +99,10 @@ def B(w, h, d, x, y, z, m, r=(0, 0, 0), b=0.0, seg=2, **k): return prim('box', (
 def R(r, L, x, y, z, m, sides=12, b=0.0, taper=1, **k): return prim('cyl', (r * 2, L, r * 2), (x, y, z), P0, m, rot=(math.pi / 2, 0, 0), sides=sides, taper=taper, bevel=b, **k)
 def C(r, h, x, y, z, m, sides=16, b=0.0, taper=1, rot=(0, 0, 0), **k): return prim('cyl', (r * 2, h, r * 2), (x, y, z), P0, m, rot=rot, sides=sides, taper=taper, bevel=b, **k)
 def S(r, x, y, z, m, sy=1, sub=3, **k): return prim('ball', (r * 2, r * 2 * sy, r * 2), (x, y, z), P0, m, sub=sub, **k)
-def T(pts, r, m, sides=8, **k): return tube(pts, r, P0, m, sides, **k)
+def T(pts, r, m, sides=8, **k): return tube(pts, r, P0, m, sides=sides, **k)
 
 
+@keep_low
 def prof(pts, w, x, m, b=0.004, taper=None, **k):
     """รูปตัดด้านข้าง (z,y) ยืดเป็นแผ่นหนา w"""
     bm = bmesh.new(); n = len(pts); L = [bm.verts.new((-w / 2, y, z)) for z, y in pts]; Q = [bm.verts.new((w / 2, y, z)) for z, y in pts]

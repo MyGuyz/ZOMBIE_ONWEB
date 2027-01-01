@@ -120,8 +120,10 @@ describe('bosses', () => {
     const seen = new Set<string>();
     w.onFx = (f: Fx) => seen.add(f.k);
     const b = w.spawnZombie(kind, w.self.x, w.self.z - 7)!;
+    const at = { x: w.self.x, z: w.self.z };
     for (let i = 0; i < 30 * 25; i++) {
-      w.self.hp = 100;
+      // ยืนสู้ที่เดิม ไม่งั้นฝูงดันออกไปไกลจนบอสเดินตามไม่ทันเป็นบางครั้ง
+      Object.assign(w.self, at, { hp: 100 });
       w.step(DT);
       checkSane(w);
     }

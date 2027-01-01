@@ -43,7 +43,7 @@ def asphalt(out):
     g, _ = cells(1, 0) if False else (None, None); fine = spec(0.35, 70, 420, 1); mid = spec(1.2, 6, 60, 2); big = spec(1.7, 1, 7, 3)
     stone = st(fine, 0.7, 1.5); pit = st(-fine, 0.8, 1.7)
     c1, _ = cells(9, 4, 2.6); c2, _ = cells(70, 5, 1.6); net = st(big, 0.55, 1.3); crack = np.maximum(st(c1, 0.0045, 0.0), st(c2, 0.0035, 0.0) * net)
-    col = mixc(C(0x3a3b3d), C(0x55565a), st(mid + big * 0.9, -1.8, 1.8)); col = mixc(col, C(0x8a8882), stone * 0.5); col = mixc(col, C(0x1b1c1d), pit * 0.6); col = mixc(col, C(0x111112), crack * 0.95); col = mixc(col, C(0x2b2c2f), st(spec(1.9, 1, 5, 8), 0.9, 1.3) * 0.55)
+    col = mixc(C(0x3a3b3d), C(0x55565a), st(mid + big * 0.25, -1.8, 1.8)); col = mixc(col, C(0x8a8882), stone * 0.5); col = mixc(col, C(0x1b1c1d), pit * 0.6); col = mixc(col, C(0x111112), crack * 0.95)
     save(out, 'asphalt', col, stone * 1.1 - pit * 0.9 + mid * 0.25 - crack * 3.2, 0.86 - stone * 0.12 + crack * 0.1 - st(big, 0.4, 1.6) * 0.12, amp=0.55)
 
 

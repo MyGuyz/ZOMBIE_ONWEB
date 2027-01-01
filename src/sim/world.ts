@@ -456,7 +456,7 @@ export class World {
     s.state = ZS.rise;
     s.t = def.boss ? 1.8 : 0.9;
     s.cd = this.rng.range(0, 1);
-    s.cd2 = 4;
+    s.cd2 = def.boss ? 4 : this.rng.range(0.8, 3); // บอสรอตั้งหลัก ตัวทั่วไปมีจังหวะพุ่งต่างกัน
     s.flash = 0;
     s.phase = this.rng.range(0, TAU);
     s.moving = 0;

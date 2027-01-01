@@ -203,8 +203,15 @@ export class Overlay {
     const cy = innerHeight / 2;
     let a = Math.atan2(y - cy, x - cx);
     if (behind) a += Math.PI;
-    const px = cx + Math.cos(a) * Math.min(innerWidth * 0.39, innerWidth / 2 - 50);
-    const py = cy + Math.sin(a) * innerHeight * 0.34;
+    let px = cx + Math.cos(a) * Math.min(innerWidth * 0.39, innerWidth / 2 - 50);
+    let py = cy + Math.sin(a) * innerHeight * 0.34;
+    // หลบการ์ดอาวุธมุมขวาล่าง และแผงภารกิจมุมซ้ายบน
+    if (innerWidth > 900) {
+      if (px > innerWidth - 350 && py > innerHeight - 250) py = innerHeight - 250;
+      if (px < 330 && py < 290) py = 290;
+      if (px > innerWidth - 300 && py < 260) py = 260;
+      px = Math.min(px, innerWidth - 60);
+    } else if (innerHeight > innerWidth) py = Math.min(py, innerHeight - 330); // มือถือแนวตั้ง: ปุ่มอยู่ล่าง
     g.save();
     g.translate(px, py);
     g.rotate(a);
