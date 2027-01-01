@@ -155,7 +155,7 @@ export function ground(q: Quality, map: THREE.Texture | null, detail: THREE.Text
           diffuseColor.rgb *= mix(1.0, 0.42, max(gPud, damp*0.55*step(0.01,uWet)));
           gRough = mix(1.0, 0.42, damp*step(0.01,uWet)); gRip = gPud>0.3 && uNight>0.5 ? ripple(vWPos.xz) : vec2(0.0); }`);
     if (std) {
-      f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(texture2D(normalMap, vNormalMapUv).b*gRough, 0.045, gPud);')
+      f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(texture2D(normalMap, vNormalMapUv).b*gRough, 0.1, gPud);')
         .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3(texture2D( normalMap, vNormalMapUv ).xy * 2.0 - 1.0, 0.0); mapN.xy = mapN.xy*mix(1.25, 0.06, gPud) + gRip*0.16;
           mapN.z = sqrt(saturate(1.0 - dot(mapN.xy, mapN.xy))); normal = normalize( tbn * mapN );`)
         .replace('#include <opaque_fragment>', `{ float fr = 0.05 + 0.6*pow(1.0-saturate(dot(normalize(vViewPosition), normalize(vNormal))), 2.2);

@@ -35,7 +35,7 @@ def save(out, name, col, h, rough, size=N, amp=1.0):
     cav = np.clip((h - blur(h, 5)) * 0.35 * amp, -0.35, 0.3); c = np.clip(col * (1 + cav[..., None]), 0, 255)
     a, b = Image.fromarray(c.astype('uint8')), Image.fromarray((nr * 255).astype('uint8'))
     if size != N: a, b = a.resize((size, size), 1), b.resize((size, size), 1)
-    a.save(f'{out}/{name}.webp', quality=80, method=6); b.save(f'{out}/{name}_n.webp', quality=78, method=6); print(name, [os.path.getsize(f'{out}/{name}{e}.webp') // 1024 for e in ('', '_n')], flush=True)
+    a.save(f'{out}/{name}.webp', quality=74, method=6); b.save(f'{out}/{name}_n.webp', quality=62, method=6); print(name, [os.path.getsize(f'{out}/{name}{e}.webp') // 1024 for e in ('', '_n')], flush=True)
 
 
 def asphalt(out):

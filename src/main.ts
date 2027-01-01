@@ -19,7 +19,11 @@ async function boot(): Promise<void> {
   const b = byId('boot');
   try {
     const bar = b.querySelector<HTMLElement>('.boot-bar i');
-    lib.onProgress = (k) => bar?.style.setProperty('transform', `scaleX(${k})`);
+    const label = b.querySelector('p');
+    lib.onProgress = (k) => {
+      bar?.style.setProperty('transform', `scaleX(${k})`);
+      if (label) label.textContent = `กำลังเปิดซอย ${Math.round(k * 100)}%`;
+    };
     await Promise.all([assets.loadModels(), lib.core(pickQuality())]);
     const game = new Game(byId('game'), byId('over'), byId('ui'));
     if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;

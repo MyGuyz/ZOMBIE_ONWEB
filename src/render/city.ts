@@ -299,13 +299,51 @@ function addBuilding(s: Skin, d: Scatter, b: Building, rng: Rng, night: boolean)
   }
 }
 
-interface PropBatch { mesh: THREE.InstancedMesh; ids: number[] }
+/** รัศมีรอบจุดที่กล้องมองซึ่งอาจเห็นได้ (เผื่อเงาและจอกว้าง) */
+const SIGHT = 27;
+/** ของชนิดเดียวกันทั้งแผนที่ แต่ส่งให้ GPU วาดเฉพาะชิ้นใกล้จอ */
+class Near {
+  readonly mesh: THREE.InstancedMesh;
+  readonly all: Float32Array;
+  private readonly tints: Float32Array;
+  readonly n: number;
+  constructor(mesh: THREE.InstancedMesh) {
+    this.mesh = mesh;
+    this.n = mesh.count;
+    this.all = (mesh.instanceMatrix.array as Float32Array).slice();
+    this.tints = (mesh.geometry.attributes.aTint!.array as Float32Array).slice();
+  }
+  set(i: number, m: THREE.Matrix4): void {
+    m.toArray(this.all, i * 16);
+  }
+  pick(x: number, z: number): void {
+    const M = this.mesh.instanceMatrix;
+    const T = this.mesh.geometry.attributes.aTint as THREE.InstancedBufferAttribute;
+    let k = 0;
+    for (let i = 0; i < this.n; i++) {
+      const o = i * 16;
+      const dx = this.all[o + 12]! - x;
+      const dz = this.all[o + 14]! - z;
+      if (dx * dx + dz * dz > SIGHT * SIGHT || this.all[o + 15] === 0 || this.all[o + 5] === 0) continue;
+      (M.array as Float32Array).set(this.all.subarray(o, o + 16), k * 16);
+      (T.array as Float32Array).set(this.tints.subarray(i * 4, i * 4 + 4), k * 4);
+      k++;
+    }
+    this.mesh.count = k;
+    this.mesh.visible = k > 0;
+    M.needsUpdate = T.needsUpdate = true;
+  }
+}
+interface PropBatch { near: Near; ids: number[] }
 
 export class City {
   readonly group = new THREE.Group();
   private readonly map: MapData;
   private readonly world: World;
   private readonly batches: PropBatch[] = [];
+  private readonly decor: Near[] = [];
+  private seenX = 1e9;
+  private seenZ = 1e9;
   private readonly loaded: { i: number; obj: THREE.Object3D }[] = [];
   private readonly wreck: THREE.InstancedMesh;
   private wrecks = 0;
@@ -403,7 +441,7 @@ export class City {
         im.setMatrixAt(n, mat);
         if (kind === 'sedan') setTint(im, n, new THREE.Color(SEDANS[i % SEDANS.length]!), 1);
       });
-      this.batches.push({ mesh: im, ids });
+      this.batches.push({ near: new Near(im), ids });
     }
     for (const [k, l] of d.at) {
       const im = this.instances(k, l.length);
@@ -411,6 +449,7 @@ export class City {
         im.setMatrixAt(n, e.m);
         setTint(im, n, e.tint, 1);
       });
+      this.decor.push(new Near(im));
     }
     this.wreck = this.instances('wreck', 40);
     this.wreck.count = 0;
@@ -627,6 +666,13 @@ export class City {
 
   update(dt: number, time: number): void {
     const w = this.world;
+    const me = w.self;
+    const moved = Math.abs(me.x - this.seenX) + Math.abs(me.z - this.seenZ) > 2.5;
+    if (moved) {
+      this.seenX = me.x;
+      this.seenZ = me.z;
+      for (const d of this.decor) d.pick(me.x, me.z);
+    }
     this.barrierHit = Math.max(0, this.barrierHit - dt * 5);
     const u = this.barrier.uniforms;
     u.uT!.value = time;
@@ -644,7 +690,7 @@ export class City {
         const s = this.map.props[i]!;
         if (!st.alive && this.alive[i]) {
           this.alive[i] = false;
-          b.mesh.setMatrixAt(n, mat.makeScale(0, 0, 0));
+          b.near.set(n, mat.makeScale(0, 0, 0));
           dirty = true;
           if (PROPS[s.kind].boom === 'car' && this.wrecks < 40) {
             mat.makeRotationY((s.rot ? Math.PI / 2 : 0) + s.yaw).setPosition(s.x, 0, s.z);
@@ -655,11 +701,11 @@ export class City {
         } else if (st.alive && st.alarmed && this.alive[i]) {
           const k = st.alarm > 0 ? Math.sin(time * 42) * 0.025 : 0;
           mat.makeRotationY((s.rot ? Math.PI / 2 : 0) + s.yaw + k).setPosition(s.x, Math.abs(k), s.z);
-          b.mesh.setMatrixAt(n, mat);
+          b.near.set(n, mat);
           dirty = true;
         }
       });
-      if (dirty) b.mesh.instanceMatrix.needsUpdate = true;
+      if (dirty || moved) b.near.pick(this.seenX, this.seenZ);
     }
     for (const l of this.loaded) l.obj.visible = w.props[l.i]!.alive;
   }

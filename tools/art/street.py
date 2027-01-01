@@ -97,9 +97,9 @@ def bag(x, y, z, r, seed, m):
 
 
 def wire(x0, x1, y, z, r=0.27, turns=9):
-    a = np.linspace(0, turns * 2 * math.pi, turns * 14); x = np.linspace(x0, x1, len(a))
+    a = np.linspace(0, turns * 2 * math.pi, turns * 9); x = np.linspace(x0, x1, len(a))
     p = [T([(x[i], y + math.sin(a[i]) * r, z + math.cos(a[i]) * r) for i in range(len(a))], 0.007, STL, 4)]
-    return p + [B(0.05, 0.014, 0.006, x[i], y + math.sin(a[i]) * r, z + math.cos(a[i]) * r, CRM, r=(a[i], 0.6, 0)) for i in range(0, len(a), 5)]
+    return p + [B(0.05, 0.014, 0.006, x[i], y + math.sin(a[i]) * r, z + math.cos(a[i]) * r, CRM, r=(a[i], 0.6, 0)) for i in range(0, len(a), 4)]
 
 
 def props():

@@ -494,7 +494,7 @@ def bake(name, parts, h, out, tris=5200, lod=1500, size=1024, extrude=0.016):
         a = np.zeros(size * size * 4, 'f'); img[k].pixels.foreach_get(a); px[k] = (np.clip(a.reshape(size, size, 4)[::-1, :, :3], 0, 1) * 255 + 0.5).astype('uint8')
     nr = px['nor'].copy(); nr[:, :, 2] = px['rgh'][:, :, 0]
     td = tempfile.mkdtemp()
-    Image.fromarray(px['col']).save(f'{td}/c.webp', quality=86, method=6); Image.fromarray(nr).save(f'{td}/n.webp', quality=84, method=6)
+    Image.fromarray(px['col']).save(f'{td}/c.webp', quality=80, method=6); Image.fromarray(nr).save(f'{td}/n.webp', quality=70, method=6)
     a0 = arrays(lo); decimate(lo, lod); a1 = arrays(lo)
     g = Glb()
     for n, a in (('lod0', a0), ('lod1', a1)): g.mesh(n, a['pos'], a['nor'], a['uv'], a['idx'], a['col'], a['joints'], a['weights'])

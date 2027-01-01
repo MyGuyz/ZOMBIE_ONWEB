@@ -55,7 +55,7 @@ def bake_set(name, items, out, size, extrude=0.008, mats_only=False):
         a = np.zeros(size * size * 4, 'f'); im.pixels.foreach_get(a); px[k] = (np.clip(a.reshape(size, size, 4)[::-1, :, :3], 0, 1) * 255 + 0.5).astype('uint8')
     from PIL import Image
     nr = px['nor'].copy(); nr[:, :, 2] = px['rgh'][:, :, 0]; td = tempfile.mkdtemp()
-    Image.fromarray(px['col']).save(f'{td}/c.webp', quality=86, method=6); Image.fromarray(nr).save(f'{td}/n.webp', quality=82, method=6)
+    Image.fromarray(px['col']).save(f'{td}/c.webp', quality=78, method=6); Image.fromarray(nr).save(f'{td}/n.webp', quality=66, method=6)
     a = arrays(lo); g = Glb(); tot = 0; tri = a['idx'].reshape(-1, 3)
     for k, n in enumerate(names):
         t = tri[a['item'] == k]; u, inv = np.unique(t, return_inverse=True); inv = inv.ravel(); tot += len(t)
@@ -87,7 +87,7 @@ def bake_facades(F, out, W, H, px=680, cols=3):
         bpy.data.objects.remove(hi); bpy.data.objects.remove(lo)
     from PIL import Image
     os.makedirs(out, exist_ok=True); nr = full['NORMAL'].copy(); nr[:, :, 2] = full['ROUGHNESS'][:, :, 0]
-    Image.fromarray(full['EMIT']).save(f'{out}/facade.webp', quality=84, method=6); Image.fromarray(nr).save(f'{out}/facade_n.webp', quality=82, method=6); Image.fromarray(full['GLOW'][:, :, 0]).resize((px * cols // 2, ph * rows // 2)).save(f'{out}/facade_e.webp', quality=70)
+    Image.fromarray(full['EMIT']).save(f'{out}/facade.webp', quality=74, method=6); Image.fromarray(nr).save(f'{out}/facade_n.webp', quality=62, method=6); Image.fromarray(full['GLOW'][:, :, 0]).resize((px * cols // 2, ph * rows // 2)).save(f'{out}/facade_e.webp', quality=70)
     print('facades', names, f'{time.time() - t0:.0f}s', flush=True)
 
 
