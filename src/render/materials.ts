@@ -67,9 +67,9 @@ export function surface(q: Quality, o: SurfaceOpts): THREE.Material {
     }
     if (o.wet && std) {
       f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        { float pud = smoothstep(0.5, 0.66, fbm(vWPos.xz*0.42+3.0));
-          roughnessFactor = mix(0.72, 0.13, pud);
-          diffuseColor.rgb *= mix(1.0, 0.55, pud); }`);
+        { float pud = smoothstep(0.46, 0.74, fbm(vWPos.xz*0.42+3.0));
+          roughnessFactor = mix(0.78, 0.3, pud);
+          diffuseColor.rgb *= mix(1.0, 0.62, pud); }`);
     }
     if (o.glow) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * max(vGlow, 0.0);');
     s.fragmentShader = f;

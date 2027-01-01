@@ -198,3 +198,26 @@ describe('co-op', () => {
     expect(b.self.coins).toBeGreaterThan(1000);
   });
 });
+
+describe('ไม่มีใครติดจนเวฟค้าง', () => {
+  // จุดที่เคยค้างจริง: Brute กว้างกว่าช่องที่ flow field พาไป
+  for (const [x, z, px, pz] of [[-15.5, -21.3, -14.8, -16.7], [-18.6, -0.6, -0.8, 0.7]] as const) {
+    it(`brute squeezes out of ${x},${z}`, () => {
+      const w = solo('quarantine');
+      w.phase.t = 999;
+      w.self.x = px;
+      w.self.z = pz;
+      const b = w.spawnZombie('brute', x, z)!;
+      let near = 1e9;
+      let hitZone = false;
+      for (let i = 0; i < 30 * 30; i++) {
+        w.self.hp = 100;
+        w.step(DT);
+        near = Math.min(near, Math.hypot(b.x - w.self.x, b.z - w.self.z));
+        hitZone ||= w.zone.hp < w.zone.max;
+      }
+      // ถึงตัวผู้เล่น หรือถึงแนวกันชนที่ผู้เล่นยืนอยู่ข้างใน
+      expect(near < 3 || hitZone).toBe(true);
+    });
+  }
+});

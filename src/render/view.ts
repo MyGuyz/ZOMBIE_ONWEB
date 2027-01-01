@@ -117,7 +117,7 @@ export class GameView {
         this.root.add(g.group);
       } else {
         const b = zombieBody(k);
-        const r = new RigBatch(b.geo, b.pivots, CAPS[k], q, ghost ? 0xff3b2a : null);
+        const r = new RigBatch(b.geo, b.pivots, CAPS[k], q, ghost && k !== 'titan' && k !== 'pret' ? 0xff3b2a : null);
         this.rigs.set(k, r);
         this.root.add(r.group);
       }

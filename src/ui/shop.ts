@@ -23,7 +23,7 @@ export class Shop {
   constructor(w: World) {
     this.w = w;
     const panel = el('div', { class: 'panel shop', role: 'dialog', 'aria-label': 'ร้านค้า' }, [
-      el('header', {}, [el('h2', {}, ['รถพุ่มพวงผู้รอดชีวิต']), el('div', { class: 'coins' }, [icon('coin'), this.coins]), el('button', { class: 'btn quiet', type: 'button', onclick: () => this.close() }, ['ปิดร้าน'])]),
+      el('header', {}, [el('h2', {}, ['ร้านรถพุ่มพวง']), el('div', { class: 'coins' }, [icon('coin'), this.coins]), el('button', { class: 'btn quiet', type: 'button', onclick: () => this.close() }, ['ปิดร้าน'])]),
       this.tabs, this.body,
     ]);
     this.root = el('div', { class: 'shade side' }, [panel]);

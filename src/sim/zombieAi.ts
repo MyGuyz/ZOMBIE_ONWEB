@@ -28,7 +28,8 @@ export function stepZombies(w: World, dt: number): void {
   separate(w);
   for (const z of w.zombies) {
     if (!z.active) continue;
-    w.col.resolve(z, z.def.radius * 0.9);
+    // ตัวใหญ่ติดช่องแคบ: ยอมเบียดผ่านชั่วคราว
+    w.col.resolve(z, z.still > 1.2 ? Math.min(0.36, z.def.radius * 0.9) : z.def.radius * 0.9);
     w.pushFromZone(z, z.def.radius);
     const t = w.players.get(z.target);
     // มีระยะเผื่อ จะได้ไม่หลุดสถานะ "ประชิดแนวกันชน" ตอนหยุดเงื้อโจมตี
@@ -162,14 +163,17 @@ function stepOne(w: World, z: Zombie, dt: number): void {
     z.moving *= 1 - damp(6, dt);
     // หลุดไปอยู่ในซอกที่ไม่มีทางออก: ย้ายไปโผล่จุดเกิดอื่น เวฟจะได้ไม่ค้าง
     if (live) z.stuck += dt;
-    if (z.stuck > 3) {
-      const s = w.rng.pick(w.map.spawns);
-      z.x = s.x;
-      z.z = s.z;
-      z.stuck = 0;
-      z.state = ZS.rise;
-      z.t = 0.9;
-    }
+    if (z.stuck > 3) relocate(w, z);
+    return;
+  }
+  // เดินอยู่แต่ไม่คืบหน้า (ไม่นับตัวที่ต่อคิวรุมผู้เล่นหรือแนวกันชน)
+  if (Math.hypot(z.x - z.ax, z.z - z.az) > 0.9 || z.los || dist < 4 || (!!live && w.inZone(live.x, live.z) && w.nearZone(z.x, z.z, 4))) {
+    z.ax = z.x;
+    z.az = z.z;
+    z.still = Math.max(0, z.los || dist < 4 ? 0 : z.still - 0.9);
+  } else z.still += dt;
+  if (z.still > 7) {
+    relocate(w, z);
     return;
   }
   z.stuck = Math.max(0, z.stuck - dt);
@@ -183,6 +187,15 @@ function stepOne(w: World, z: Zombie, dt: number): void {
   z.moving += (Math.abs(speed) - z.moving) * damp(8, dt);
   z.phase += z.moving * dt;
   z.a = lerpAngle(z.a, speed < 0 || z.los ? face : Math.atan2(sx, sz), damp(def.boss ? 5 : 8, dt));
+}
+
+function relocate(w: World, z: Zombie): void {
+  const s = w.rng.pick(w.map.spawns);
+  z.x = z.ax = s.x;
+  z.z = z.az = s.z;
+  z.stuck = z.still = 0;
+  z.state = ZS.rise;
+  z.t = 0.9;
 }
 
 function strike(w: World, z: Zombie, live: Player | null, dist: number, dx: number, dz: number): void {

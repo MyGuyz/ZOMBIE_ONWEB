@@ -60,17 +60,17 @@ export class Stage {
     if (map.night) {
       this.scene.background = new THREE.Color(0x05070c);
       this.scene.fog = new THREE.Fog(0x0a0f1a, 20, 52);
-      this.scene.add(new THREE.HemisphereLight(0x5a78b8, 0x1a1a22, 0.62));
-      this.sun = new THREE.DirectionalLight(0x86a6e8, 0.62);
+      this.scene.add(new THREE.HemisphereLight(0x6a88c8, 0x22222c, 0.95));
+      this.sun = new THREE.DirectionalLight(0x8eaef0, 1.0);
       this.sun.userData.dir = new THREE.Vector3(-0.5, 1, -0.28);
       this.renderer.toneMappingExposure = 1.15;
     } else {
       this.scene.background = new THREE.Color(0x3a3446);
       this.scene.fog = new THREE.Fog(0xd39a86, 26, 88);
-      this.scene.add(new THREE.HemisphereLight(0xa3b4ea, 0x6a4a3c, 1.25));
-      this.sun = new THREE.DirectionalLight(0xffb072, 3.1);
+      this.scene.add(new THREE.HemisphereLight(0xbcc6ee, 0x86614c, 1.7));
+      this.sun = new THREE.DirectionalLight(0xffbe86, 3.7);
       this.sun.userData.dir = new THREE.Vector3(0.95, 0.85, 0.42);
-      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.toneMappingExposure = 1.18;
     }
     const sun = this.sun;
     sun.castShadow = true;
@@ -137,7 +137,7 @@ export class Stage {
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), this.map?.night ? 0.55 : 0.32, 0.55, this.map?.night ? 0.85 : 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), this.map?.night ? 0.42 : 0.28, 0.5, 1.0);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
@@ -156,7 +156,8 @@ export class Stage {
   /** ระยะกล้อง: จอแนวตั้งถอยออกเพื่อให้เห็นด้านข้างพอเล่น */
   private distance(): number {
     const a = this.camera.aspect;
-    return (a < 1 ? 21 + (1 - a) * 17 : a < 1.5 ? 22.5 : 21.5) * this.zoom;
+    const small = window.innerHeight < 500 ? 0.86 : 1; // จอเตี้ย (มือถือแนวนอน) เข้าใกล้ขึ้นให้ตัวละครไม่จิ๋ว
+    return (a < 1 ? 20 + (1 - a) * 14 : a < 1.5 ? 21 : 19.8) * small * this.zoom;
   }
 
   flash(x: number, y: number, z: number, color: number, power: number, dur: number, dist = 13): void {

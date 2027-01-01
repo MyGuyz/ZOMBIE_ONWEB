@@ -215,6 +215,11 @@ function patch(mat: THREE.Material, tex: { value: THREE.Texture | null }, mode: 
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = mat3(rigSkin()) * normal;')
       .replace('#include <begin_vertex>', VERT_POS);
+    if (mode === 'ghost') {
+      // ดันความลึกเข้าหากล้อง 1.6 ม. เงาจึงขึ้นเฉพาะเมื่อมีสิ่งใหญ่บังจริง ไม่ทับแขนขาหรือปืนของตัวเอง
+      s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 gp = projectionMatrix * (mvPosition + vec4(0.0,0.0,1.6,0.0)); gl_Position.z = gp.z / gp.w * gl_Position.w; }`);
+    }
     if (mode === 'lit') {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n varying float vGlow; varying vec4 vFx; varying vec3 vTint; uniform float uTime;')

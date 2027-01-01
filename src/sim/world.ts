@@ -108,7 +108,7 @@ export class World {
       this.zombies.push({
         slot: i, gen: 0, active: false, kind: 'walker', def: ZOMBIES.walker, x: 0, z: 0, a: 0, kx: 0, kz: 0, hp: 0, maxHp: 1,
         state: ZS.chase, t: 0, cd: 0, cd2: 0, flash: 0, phase: 0, moving: 0, speed: 1, target: 0, think: 0, los: false,
-        atZone: false, seed: 0, nx: 0, nz: 0, na: 0, ghost: 0, shock: 0, move: 0, stuck: 0,
+        atZone: false, seed: 0, nx: 0, nz: 0, na: 0, ghost: 0, shock: 0, move: 0, stuck: 0, ax: 0, az: 0, still: 0,
       });
     }
     for (let i = 0; i < BULLETS; i++) {
@@ -418,6 +418,9 @@ export class World {
     s.shock = 0;
     s.move = 0;
     s.stuck = 0;
+    s.ax = x;
+    s.az = z;
+    s.still = 0;
     return s;
   }
 

@@ -11,8 +11,8 @@ import { icon } from './icons.ts';
 /** ทุกหน้าจอนอกเกม: หน้าแรก ล็อบบี้ วิธีเล่น ตั้งค่า หยุด จบเกม */
 
 const MODES: [Mode, string, string][] = [
-  ['wave', 'Wave Mode', 'รอดให้ครบ 15 เวฟ มีเวลาพักซื้อของ บอสทุก 5 เวฟ'],
-  ['endless', 'Endless Mode', 'ไม่มีพัก โหดขึ้นเรื่อย ๆ แข่งกันว่าใครรอดนานสุด'],
+  ['wave', 'Wave Mode', 'รอดให้ครบ 15 เวฟ มีช่วงพักซื้อของ'],
+  ['endless', 'Endless Mode', 'ไม่มีพัก โหดขึ้นเรื่อย ๆ'],
 ];
 
 export interface ScreenActions {
@@ -112,9 +112,9 @@ export class Screens {
     draw();
     return box;
   }
-  private bestLine(): HTMLElement {
+  private bestLine(): HTMLElement | string {
     const b = bestOf(this.session.lobby.mode, this.session.lobby.map);
-    return el('p', { class: 'best' }, [b ? `สถิติของคุณ ${num(b.score)} คะแนน ถึง${this.session.lobby.mode === 'wave' ? 'เวฟ' : 'ระดับ'} ${b.wave}` : 'ยังไม่มีสถิติในโหมดและด่านนี้']);
+    return b ? el('p', { class: 'best' }, [`สถิติของคุณ ${num(b.score)} คะแนน ถึง${this.session.lobby.mode === 'wave' ? 'เวฟ' : 'ระดับ'} ${b.wave}`]) : '';
   }
 
   private async run(job: Promise<void>): Promise<void> {
@@ -286,7 +286,7 @@ export class Screens {
 
   pause(coop: boolean): void {
     this.current = 'pause';
-    this.put(el('div', { class: 'shade show' }, [el('div', { class: 'panel', role: 'dialog', 'aria-label': 'หยุดเกม' }, [
+    this.put(el('div', { class: 'shade show' }, [el('div', { class: 'panel pausebox', role: 'dialog', 'aria-label': 'หยุดเกม' }, [
       el('h2', {}, [coop ? 'เมนู' : 'หยุดเกม']),
       coop ? el('p', {}, [`เกมยังเดินอยู่ ห้อง ${this.session.net.code} ชวนเพื่อนเข้ามากลางเกมได้`]) : null,
       this.btn('เล่นต่อ', 'main', () => this.act.resume()),

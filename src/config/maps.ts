@@ -66,7 +66,7 @@ interface Plan {
 const PLANS: Record<MapId, Plan> = {
   daybreak: {
     id: 'daybreak', name: 'Downtown Daybreak',
-    tagline: 'สี่แยกใจกลางเมืองตอนฟ้าสาง ถนนกว้าง มองเห็นไกล ถังแดงเพียบ',
+    tagline: 'สี่แยกกว้างตอนฟ้าสาง มองเห็นไกล ถังแดงเพียบ',
     night: false, seed: 20481, half: 42,
     cols: [[-40, -28], [-20, -8], [8, 20], [28, 40]],
     rows: [[-40, -28], [-20, -8], [8, 20], [28, 40]],
@@ -76,7 +76,7 @@ const PLANS: Record<MapId, Plan> = {
   },
   quarantine: {
     id: 'quarantine', name: 'Night Quarantine',
-    tagline: 'ตรอกแคบในเขตกักกันกลางคืน ไฟดับเป็นหย่อม พึ่งไฟฉายกับเพื่อน',
+    tagline: 'ตรอกแคบกลางคืน มืดและมีหมอก ต้องพึ่งไฟฉาย',
     night: true, seed: 90210, half: 38,
     cols: [[-36, -25], [-21, -10], [-6, 5], [11, 21], [25, 36]],
     rows: [[-36, -26], [-22, -12], [-7, 4], [9, 19], [23, 36]],
@@ -187,7 +187,7 @@ function build(plan: Plan): MapData {
         pl.force('foodtruck', cx, cz - 2.3);
         shop = { x: cx, z: cz - 0.4 };
         pl.block(safe, 1.1);
-        lights.push({ x: cx, z: cz, y: 3.4, color: 0xffd9a0, power: 26, flicker: false });
+        lights.push({ x: cx, z: cz, y: 4.2, color: 0xffd9a0, power: 14, flicker: false });
       } else if (lot === 'K') {
         for (let i = 0; i < 4; i++) {
           const k = rng.pick<PropKind>(['taxi', 'taxig', 'sedan', 'sedan']);
@@ -212,7 +212,7 @@ function build(plan: Plan): MapData {
         pl.put('barrel', x1 - 1.4, cz + 3.4, 0, 0, 0.3);
         pl.put('barrel', x0 + 1.4, cz + 3.8, 0, 0, 0.3);
         pl.put('vending', x0 + 2.4, z0 + 4.9, 0, 0, 0);
-        lights.push({ x: cx, z: cz + 1, y: 4, color: 0xe8f4ff, power: 22, flicker: false });
+        lights.push({ x: cx, z: cz + 1, y: 4, color: 0xe8f4ff, power: 12, flicker: false });
       } else if (lot === 'P') {
         pl.put('shrine', cx, cz, 0, 0);
         for (let i = 0; i < 7; i++) pl.put('tree', rng.range(x0 + 1.5, x1 - 1.5), rng.range(z0 + 1.5, z1 - 1.5), 0, rng.range(0, 6));
@@ -222,7 +222,7 @@ function build(plan: Plan): MapData {
         pl.put('tent', cx - 2.4, z0 + 2.6, 0, 0, 0.3);
         pl.put('tent', cx + 2.4, z0 + 2.6, 0, 0, 0.3);
         pl.put('flood', x0 + 1.2, z1 - 1.4, 0, 0.6, 0.2);
-        lights.push({ x: x0 + 2.6, z: z1 - 3, y: 4.2, color: 0xdfeaff, power: 34, flicker: true });
+        lights.push({ x: x0 + 2.6, z: z1 - 3, y: 4.2, color: 0xdfeaff, power: 22, flicker: true });
         pl.put('crate', x1 - 1.6, cz + 1, 0, 0.2);
         pl.put('crate', x1 - 1.5, cz + 2.9, 0, -0.3, 0.3);
         pl.put('sandbag', cx, z1 - 1, 0, 0);
@@ -308,7 +308,7 @@ function build(plan: Plan): MapData {
   if (plan.night) {
     for (const b of buildings) {
       if (rng.chance(0.38)) {
-        lights.push({ x: b.x, z: b.z + b.hd + 0.9, y: 2.4, color: parseInt(SIGNS[b.sign]![1].slice(1), 16), power: 11, flicker: rng.chance(0.3) });
+        lights.push({ x: b.x, z: b.z + b.hd + 1.9, y: 2.6, color: parseInt(SIGNS[b.sign]![1].slice(1), 16), power: 11, flicker: rng.chance(0.3) });
       }
     }
   }

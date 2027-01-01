@@ -47,6 +47,10 @@ export interface Zombie {
   move: number;
   /** วินาทีที่หาทางไปไม่ได้ */
   stuck: number;
+  /** จุดอ้างอิงวัดความคืบหน้า และเวลาที่เดินแต่ไม่ไปไหน */
+  ax: number;
+  az: number;
+  still: number;
 }
 
 export type PState = 'up' | 'down' | 'dead';

@@ -83,6 +83,10 @@ function growl(dur: number, f0: number, f1: number, rough: number, breath: numbe
     z1 = z;
     b[i] = (y + z * 0.6) * Math.sin(Math.PI * Math.min(1, k * 1.02)) ** 0.7;
   }
+  // ตัวกรองเรโซแนนซ์ขยายสัญญาณมาก ต้องปรับระดับก่อนเข้า tanh ไม่งั้นกลายเป็นเสียงแตกล้วน
+  let m = 1e-6;
+  for (const v of b) m = Math.max(m, Math.abs(v));
+  for (let i = 0; i < b.length; i++) b[i] = (b[i]! / m) * 0.9;
   return b;
 }
 
@@ -235,7 +239,7 @@ const RECIPES: Record<string, () => Buf> = {
   boss_roar: () => {
     const b = growl(2.3, 66, 38, 1.4, 0.55, 330);
     addTone(b, { dur: 2, gain: 0.3, f0: 52, f1: 31, decay: 0.9, attack: 0.1 });
-    return finish(b, 4.5, 0.98);
+    return finish(b, 2.6, 0.98);
   },
   krasue: () => {
     const b = buf(2.2);

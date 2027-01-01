@@ -359,7 +359,7 @@ export class City {
     sg.setAttribute('uv', new THREE.Float32BufferAttribute(signUv, 2));
     sg.computeVertexNormals();
     const atlas = signAtlas();
-    const signMat = new THREE.MeshLambertMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: m.night ? 0.95 : 0.22, side: THREE.DoubleSide });
+    const signMat = new THREE.MeshLambertMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: m.night ? 0.5 : 0.25, side: THREE.DoubleSide });
     this.group.add(new THREE.Mesh(sg, signMat));
 
     // ของในฉาก
