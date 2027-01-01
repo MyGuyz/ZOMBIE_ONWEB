@@ -5,7 +5,7 @@ from characters import *
 from sets import B, R, C, S, T, prof, P0
 
 DK = ('rubber', 0x141516, dict(dirt=0.3, ao=0.08)); RUB = ('rubber', 0x1b1b1c, dict(dirt=0.55, ao=0.1)); STL = ('steel', 0x6d7276, dict(edge=0.02)); CRM = ('steel', 0xb4babd, dict(rough=0.25, edge=0.015, dirt=0.2))
-GL = ('glass', 0x0d1417); GLB = ('glass', 0x0f181b, dict(broken=True)); LAMP = ('light', 0xfff0cc); TAIL = ('light', 0xb01010); AMB = ('light', 0xff9020)
+GL = ('glass', 0x0d1417, dict(dirt=0.15)); GLB = ('glass', 0x0f181b, dict(broken=True)); LAMP = ('light', 0xfff0cc); TAIL = ('light', 0xb01010); AMB = ('light', 0xff9020)
 WOOD = ('wood', 0x8a6a42); WOODX = ('wood', 0x8a6a42, dict(dir=(0.7, 8, 8))); CONC = ('concrete', 0x8b8880)
 pt = lambda c, rust=0.4, **k: ('paint', c, dict(rust=rust, **k))
 cl = lambda c, **k: ('cloth', c, dict(fold=10, depth=0.012, **k))
@@ -39,8 +39,26 @@ def wheel(x, z, r=0.315, w=0.2, flat=0.0):
             *[B(0.025, r * 0.95, 0.055, x + s * w * 0.535, y, z, CRM, r=(a, 0, 0)) for a in np.arange(3) * math.pi / 3 * 1.0 + 0.3], C(0.05, 0.05, x + s * w * 0.53, y, z, STL, 10, rot=q)]
 
 
+def arch(s, z, m, r=0.36, **k):
+    """ซุ้มล้อ: ขอบโค้งคลุมเหนือล้อ มองจากด้านบนล้อจึงไม่โผล่"""
+    v, f, n = [], [], 15
+    for i in range(n):
+        a = math.radians(-8 + 196 * i / (n - 1)); c, q = math.cos(a), math.sin(a)
+        v += [(s * x, 0.33 + q * (r + d), z + c * (r + d)) for x, d in ((0.7, 0), (0.955, 0), (0.965, 0.018), (0.94, 0.05), (0.84, 0.1), (0.7, 0.12))]
+    for i in range(n - 1):
+        for j in range(6):
+            a, b = i * 6 + j, i * 6 + (j + 1) % 6; q = (a, b, b + 6, a + 6); f.append(q if s > 0 else q[::-1])
+    e = tuple(range(6)); g = tuple((n - 1) * 6 + j for j in range(6)); f += [e[::-1], g] if s > 0 else [e, g[::-1]]
+    return Part(v, f, rigid(P0, len(v)), m, **k)
+
+
+def flank(y, w=0.91, c=0.565, h=0.365):
+    """ผิวข้างตัวถังที่ความสูง y"""
+    return w * (1 - min(0.99, abs(y - c) / h) ** 5) ** 0.2
+
+
 def car(body, second=None, taxi=False, burnt=False, tint=0.0):
-    bd = lambda c: ('paint', 0x2c2320, dict(rust=1.5, rs=4, rough=0.85)) if burnt else ('paint', c, dict(rust=0.22, edge=0.03, rs=3.2, rough=0.3))
+    bd = lambda c: ('paint', 0x2c2320, dict(rust=1.5, rs=4, rough=0.85)) if burnt else ('paint', c, dict(rust=0.12, edge=0.025, rs=6, rough=0.24, tone=0.95, wave=0.02, mud=0.5, dirt=0.1))
     m = bd(body); m2 = bd(second or body); k = dict(tint=tint)
     low = spline([(-2.1, 0.78, 0.34, 0.78, 5), (-2.0, 0.86, 0.26, 0.9, 5), (-1.55, 0.9, 0.22, 0.95, 5), (-0.6, 0.91, 0.2, 0.93, 5), (0.5, 0.91, 0.2, 0.92, 5), (1.15, 0.9, 0.2, 0.88, 5), (1.75, 0.87, 0.22, 0.79, 5), (2.02, 0.8, 0.26, 0.68, 4.5), (2.12, 0.7, 0.34, 0.58, 4)], 3)
     p = [loft(low, m, **k)]
@@ -55,10 +73,10 @@ def car(body, second=None, taxi=False, burnt=False, tint=0.0):
         w1 = [(s * 0.655, 1.36, 0.28), (s * 0.7, 0.93, 0.82), (s * 0.7, 0.93, -0.16), (s * 0.66, 1.37, -0.16)]; w2 = [(s * 0.66, 1.37, -0.26), (s * 0.7, 0.93, -0.26), (s * 0.7, 0.93, -1.16), (s * 0.655, 1.3, -0.95)]
         for w in (w1, w2): p.append(pane(w if s < 0 else w[::-1]))
         # ร่องประตู มือจับ กระจกข้าง ซุ้มล้อ
-        for z in (0.78, -0.21, -1.02): p.append(T([(s * 0.915, 0.3, z), (s * 0.922, 0.6, z), (s * 0.9, 0.86, z), (s * 0.84, 0.92, z)], 0.008, DK, 4))
+        for z in (0.78, -0.21, -1.02): p.append(T([(s * flank(y), y, z) for y in (0.27, 0.36, 0.6, 0.76, 0.84, 0.89)], 0.007, DK, 4))
         p += [B(0.03, 0.03, 0.14, s * 0.925, 0.74, z, CRM if not burnt else STL) for z in (-0.05, -0.88)]
-        p += [B(0.16, 0.1, 0.07, s * 0.9, 0.99, 0.72, m, b=0.03, **k), B(0.03, 0.06, 2.0, s * 0.915, 0.27, -0.0, DK)]
-        for z in (1.32, -1.3): p += [C(0.375, 0.2, s * 0.818, 0.33, z, DK, 22, rot=(0, 0, math.pi / 2)), *( [C(0.2, 0.16, s * 0.84, 0.2, z, STL, 14, b=0.01, rot=(0, 0, math.pi / 2))] if burnt else wheel(s * 0.84, z, flat=0.05 if s > 0 and z < 0 else 0))]
+        p += [B(0.17, 0.11, 0.08, s * 0.9, 0.99, 0.72, m, b=0.035, seg=3, **k), B(0.16, 0.03, 0.04, s * 0.78, 0.95, 0.74, DK), B(0.05, 0.08, 1.86, s * 0.845, 0.25, 0, DK)]
+        for z in (1.32, -1.3): p += [arch(s, z, m, **k), C(0.375, 0.2, s * 0.818, 0.33, z, DK, 22, rot=(0, 0, math.pi / 2)), *( [C(0.2, 0.16, s * 0.84, 0.2, z, STL, 14, b=0.01, rot=(0, 0, math.pi / 2))] if burnt else wheel(s * 0.832, z, flat=0.05 if s > 0 and z < 0 else 0))]
         if not burnt: p += [B(0.34, 0.12, 0.1, s * 0.58, 0.6, 2.06, LAMP, r=(0, s * 0.35, 0), b=0.035, seg=3, glow=0.35), B(0.3, 0.14, 0.08, s * 0.62, 0.74, -2.075, TAIL, r=(0, -s * 0.2, 0), b=0.03, glow=0.3), B(0.07, 0.05, 0.05, s * 0.79, 0.57, 1.97, AMB, glow=0.3)]
     p += [B(0.8, 0.1, 0.05, 0, 0.56, 2.12, DK, b=0.015), *[B(0.76, 0.01, 0.02, 0, 0.53 + i * 0.025, 2.145, CRM if not burnt else STL) for i in range(3)], B(1.56, 0.17, 0.16, 0, 0.36, 2.07, m, b=0.05, **k), B(1.6, 0.17, 0.16, 0, 0.38, -2.06, m, b=0.05, **k), B(0.9, 0.07, 0.04, 0, 0.31, 2.145, DK), B(0.42, 0.13, 0.015, 0, 0.42, 2.158, ('paint', 0xe8e6da, dict(rust=0.1))), B(0.42, 0.13, 0.015, 0, 0.62, -2.13, ('paint', 0xe8e6da, dict(rust=0.1)))]
     p += [T([(s * 0.66, 0.895, 1.15), (s * 0.62, 0.82, 1.7), (s * 0.5, 0.745, 1.98)], 0.007, DK, 4) for s in (1, -1)] + [T([(0.05, 0.9, 1.06), (-0.45, 0.94, 0.99)], 0.01, DK, 4), T([(-0.6, 0.9, 1.06), (-0.1, 0.98, 0.95)], 0.01, DK, 4)]
@@ -68,7 +86,7 @@ def car(body, second=None, taxi=False, burnt=False, tint=0.0):
 
 
 def tuktuk():
-    bl = ('paint', 0x1d4fa0, dict(rust=0.3, edge=0.03, rough=0.3)); rd = ('paint', 0xb8202a, dict(rust=0.25, edge=0.02)); yl = ('paint', 0xe8b81c, dict(rust=0.2, edge=0.02)); p = []
+    bl = ('paint', 0x1d4fa0, dict(rust=0.2, edge=0.03, rough=0.28, tone=0.92, wave=0.03, dirt=0.15)); rd = ('paint', 0xb8202a, dict(rust=0.25, edge=0.02)); yl = ('paint', 0xe8b81c, dict(rust=0.2, edge=0.02)); p = []
     p += [loft(spline([(0.35, 0.34, 0.36, 0.72, 4), (0.75, 0.36, 0.34, 1.0, 4), (1.02, 0.28, 0.4, 0.92, 3.4), (1.16, 0.16, 0.5, 0.78, 3)], 3), bl), B(1.3, 0.1, 2.1, 0, 0.36, -0.2, bl, b=0.03), B(1.34, 0.42, 1.0, 0, 0.6, -0.78, bl, b=0.06, seg=3), B(1.36, 0.06, 1.02, 0, 0.82, -0.78, yl), B(1.1, 0.14, 0.5, 0, 0.84, -0.72, ('rubber', 0x7a1a1e), b=0.05, seg=3), B(1.1, 0.5, 0.12, 0, 1.08, -1.08, ('rubber', 0x7a1a1e), b=0.05, seg=3, r=(0.15, 0, 0)), B(0.4, 0.12, 0.4, 0, 0.72, 0.28, ('rubber', 0x26211f), b=0.04)]
     for s in (1, -1):
         p += [T([(s * 0.6, 0.4, 0.55), (s * 0.58, 1.1, 0.62), (s * 0.58, 1.72, 0.45)], 0.022, CRM, 8), T([(s * 0.64, 0.8, -1.25), (s * 0.62, 1.72, -1.2)], 0.022, CRM, 8), T([(s * 0.64, 0.95, -0.3), (s * 0.65, 1.02, -1.2)], 0.018, CRM, 7), B(0.03, 0.12, 2.0, s * 0.66, 1.66, -0.35, yl), *wheel(s * 0.56, -0.82, 0.26, 0.15), B(0.14, 0.08, 0.04, s * 0.5, 0.62, -1.29, TAIL, glow=0.4)]

@@ -338,13 +338,16 @@ def material(spec):
         ao = N.add('AmbientOcclusion', inside=True, samples=6); ao.inputs['Distance'].default_value = o.get('edge', 0.04)
         edge = N.ramp(N.math('SUBTRACT', 1, ao.outputs[1]), 0.3, 0.7)
         rust = o.get('rust', 0.5); rn = N.noise(P, o.get('rs', 5), 8, 0.68, 0.4)
-        col = N.mix(N.ramp(big, 0.35, 0.7), tuple(x * 0.72 for x in color), color)
+        col = N.mix(N.ramp(big, 0.35, 0.7), tuple(x * o.get('tone', 0.72) for x in color), color)
         col = N.mix(N.math('MULTIPLY', edge, N.ramp(mid, 0.35, 0.6)), col, rgb(0x6f6a62))
+        if 'mud' in o:  # ฝุ่นโคลนไล่จากล่างขึ้นบน
+            sx = N.add('SeparateXYZ'); N.link(P, sx.inputs[0])
+            col = N.mix(N.math('MULTIPLY', N.ramp(N.math('ADD', sx.outputs[1], N.math('MULTIPLY', mid, 0.3)), o['mud'] + 0.15, 0.3), 0.7), col, rgb(0x4d453a))
         k = N.ramp(N.math('ADD', rn, N.math('MULTIPLY', edge, 0.12)), 0.72 - rust * 0.3, 0.77 - rust * 0.3)
         col = N.mix(k, col, N.mix(N.ramp(mid, 0.35, 0.65), rgb(0x2a130a), rgb(0x7a3a17)))
-        height = N.math('ADD', N.math('MULTIPLY', k, -1.2), N.math('MULTIPLY', mid, 0.25)); rough = o.get('rough', 0.42); bump = 0.35; dist = 0.006
+        height = N.math('ADD', N.math('MULTIPLY', k, -1.2), N.math('MULTIPLY', mid, o.get('wave', 0.25))); rough = o.get('rough', 0.42); bump = 0.35; dist = 0.006
     elif kind == 'glass':
-        col = N.mix(N.ramp(big, 0.3, 0.75), color, tuple(x * 1.8 + 0.02 for x in color)); rough = 0.08
+        col = N.mix(N.ramp(big, 0.3, 0.75), color, tuple(x * 1.3 + 0.006 for x in color)); rough = 0.08
         if o.get('broken'):
             vor = N.add('TexVoronoi', feature='DISTANCE_TO_EDGE'); vor.inputs['Scale'].default_value = 9; N.link(P, vor.inputs['Vector'])
             col = N.mix(N.ramp(vor.outputs[0], 0.03, 0.0), col, rgb(0xb8c4c8))
