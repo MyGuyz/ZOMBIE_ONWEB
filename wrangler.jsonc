@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers: เสิร์ฟไฟล์เกมจาก dist/ และเป็นเซิร์ฟเวอร์ห้องออนไลน์ในตัวเดียว
+  "name": "zombie-onweb",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-06-01",
+  "build": { "command": "npm run build" },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/ws/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }]
+}
