@@ -1,3 +1,4 @@
+import { DIFF_IDS, type DiffId } from '../config/extras.ts';
 import type { MapId } from '../config/maps.ts';
 import { MAP_IDS } from '../config/maps.ts';
 import type { Ev, FullState, Mode, Rq, StartInfo } from '../sim/types.ts';
@@ -7,22 +8,22 @@ import { NetClient } from './client.ts';
 /** เชื่อมห้องออนไลน์เข้ากับ World: ล็อบบี้ เริ่มเกม ส่งสถานะ 15 ครั้ง/วินาที และย้ายเจ้าของห้อง */
 
 type Msg =
-  | { t: 'lobby'; mode: Mode; map: MapId; playing: boolean }
-  | { t: 'start'; mode: Mode; map: MapId }
+  | { t: 'lobby'; mode: Mode; map: MapId; diff: DiffId; playing: boolean }
+  | { t: 'start'; mode: Mode; map: MapId; diff: DiffId }
   | { t: 'full'; f: FullState }
   | { t: 's'; p: number[]; e?: Ev[]; r?: Rq[] };
 
 /** เหตุการณ์ที่เจ้าของห้องเท่านั้นมีสิทธิ์ประกาศ */
-const HOST_EV = new Set<Ev['k']>(['kill', 'bite', 'boom', 'spit', 'tele', 'drop', 'take', 'prop', 'alarm', 'trap', 'phase', 'news', 'zonefix', 'over']);
+const HOST_EV = new Set<Ev['k']>(['kill', 'bite', 'boom', 'spit', 'tele', 'drop', 'take', 'prop', 'alarm', 'trap', 'phase', 'news', 'zonefix', 'mission', 'mstep', 'mdone', 'over']);
 const RATE = 1 / 15;
 
-const validStart = (m: { mode: unknown; map: unknown }): boolean =>
-  (m.mode === 'wave' || m.mode === 'endless') && MAP_IDS.includes(m.map as MapId);
+const validStart = (m: { mode: unknown; map: unknown; diff: unknown }): boolean =>
+  (m.mode === 'wave' || m.mode === 'endless') && MAP_IDS.includes(m.map as MapId) && DIFF_IDS.includes(m.diff as DiffId);
 
 export class Session {
   readonly net = new NetClient();
   world: World | null = null;
-  lobby: StartInfo = { mode: 'wave', map: 'daybreak' };
+  lobby: StartInfo = { mode: 'wave', map: 'daybreak', diff: 'normal' };
   /** ห้องกำลังเล่นอยู่ (รู้จากเจ้าของห้อง) */
   hostPlaying = false;
 
@@ -131,12 +132,12 @@ export class Session {
     const fromHost = from === this.net.host;
     if (m.t === 'lobby') {
       if (!fromHost || !validStart(m)) return;
-      this.lobby = { mode: m.mode, map: m.map };
+      this.lobby = { mode: m.mode, map: m.map, diff: m.diff };
       this.hostPlaying = m.playing;
       this.onLobby();
     } else if (m.t === 'start') {
       if (!fromHost || !validStart(m)) return;
-      this.lobby = { mode: m.mode, map: m.map };
+      this.lobby = { mode: m.mode, map: m.map, diff: m.diff };
       this.hostPlaying = true;
       this.begin(this.lobby, this.net.name, null);
     } else if (m.t === 'full') {
@@ -144,7 +145,7 @@ export class Session {
       const w = this.world;
       if (w && !w.over && w.map.id === m.f.map && w.mode === m.f.mode) w.applyFull(m.f, false);
       else {
-        this.lobby = { mode: m.f.mode, map: m.f.map };
+        this.lobby = { mode: m.f.mode, map: m.f.map, diff: m.f.diff };
         this.hostPlaying = true;
         this.begin(this.lobby, this.net.name, m.f);
       }

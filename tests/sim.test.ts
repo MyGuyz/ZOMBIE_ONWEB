@@ -9,7 +9,7 @@ import { KF, ZS, type Ev, type Fx } from '../src/sim/types.ts';
 import { botCommand, checkSane } from './helpers.ts';
 
 const DT = 1 / 30;
-const solo = (map: 'daybreak' | 'quarantine' = 'daybreak', mode: 'wave' | 'endless' = 'wave'): World => new World({ mode, map }, 1, 'A', true);
+const solo = (map: 'daybreak' | 'quarantine' = 'daybreak', mode: 'wave' | 'endless' = 'wave'): World => new World({ mode, map, diff: 'normal' }, 1, 'A', true);
 
 describe('geometry', () => {
   it('segment hits', () => {
@@ -140,8 +140,8 @@ class Link {
   t = 0;
   acc = 0;
   constructor() {
-    this.a = new World({ mode: 'wave', map: 'daybreak' }, 1, 'A', true);
-    this.b = new World({ mode: 'wave', map: 'daybreak' }, 2, 'B', false);
+    this.a = new World({ mode: 'wave', map: 'daybreak', diff: 'normal' }, 1, 'A', true);
+    this.b = new World({ mode: 'wave', map: 'daybreak', diff: 'normal' }, 2, 'B', false);
     this.a.online = this.b.online = true;
   }
   private ship(from: World, to: World): void {
@@ -191,7 +191,7 @@ describe('co-op', () => {
     a.phase.wave = 6;
     a.damageProp(a.map.props.findIndex((p) => p.kind === 'crate'), 999, 1);
     a.dropAt('med', 0, 8, 0);
-    const b = new World({ mode: 'wave', map: 'daybreak' }, 2, 'B', false);
+    const b = new World({ mode: 'wave', map: 'daybreak', diff: 'normal' }, 2, 'B', false);
     b.applyFull(JSON.parse(JSON.stringify(a.encodeFull())), true);
     expect(b.phase.wave).toBe(6);
     expect(b.pickups.size).toBe(a.pickups.size);

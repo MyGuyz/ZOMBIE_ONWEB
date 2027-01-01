@@ -5,18 +5,18 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { LightSpot, MapData } from '../config/maps.ts';
 import { clamp, damp } from '../core/math.ts';
-import { shared, type Quality } from './materials.ts';
+import { shared, skyEnv, type Quality } from './materials.ts';
 
 /** เรนเดอเรอร์ กล้อง แสง หมอก และ bloom; ปรับความละเอียดอัตโนมัติเมื่อเครื่องไม่ไหว */
 
-const PITCH = 0.98;
+const PITCH = 0.9;
 interface PooledLight { light: THREE.PointLight; spot: LightSpot | null; k: number }
 interface Flash { light: THREE.PointLight; t: number; dur: number; power: number }
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(36, 1, 2, 140);
+  readonly camera = new THREE.PerspectiveCamera(38, 1, 2, 140);
   quality: Quality;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
@@ -37,7 +37,7 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.CustomToneMapping; // โค้งสีอยู่ใน materials.ts
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camera.rotation.order = 'YXZ';
@@ -51,27 +51,31 @@ export class Stage {
   /** จัดแสงใหม่ตามด่าน */
   setup(map: MapData, players: number): void {
     this.scene.clear();
+    this.noMirror.length = 0;
     this.lights = [];
     this.flashes = [];
     this.torches = [];
     this.map = map;
     const q = this.quality;
     shared.uNight.value = map.night ? 1 : 0;
+    this.scene.environment?.dispose();
+    this.scene.environment = q === 'low' ? null : skyEnv(this.renderer, map.night);
     if (map.night) {
-      this.scene.background = new THREE.Color(0x05070c);
-      this.scene.fog = new THREE.Fog(0x0a0f1a, 20, 52);
-      this.scene.add(new THREE.HemisphereLight(0x6a88c8, 0x22222c, 0.95));
-      this.sun = new THREE.DirectionalLight(0x8eaef0, 1.0);
+      this.scene.background = new THREE.Color(0x05080c);
+      this.scene.fog = new THREE.FogExp2(0x0b1218, 0.026);
+      this.scene.add(new THREE.HemisphereLight(0x7f9db8, 0x24221f, q === 'low' ? 1.9 : 1.25));
+      this.sun = new THREE.DirectionalLight(0x9dbbe0, 1.5);
       this.sun.userData.dir = new THREE.Vector3(-0.5, 1, -0.28);
-      this.renderer.toneMappingExposure = 1.15;
+      this.renderer.toneMappingExposure = 1.35;
     } else {
-      this.scene.background = new THREE.Color(0x3a3446);
-      this.scene.fog = new THREE.Fog(0xd39a86, 26, 88);
-      this.scene.add(new THREE.HemisphereLight(0xbcc6ee, 0x86614c, 1.7));
-      this.sun = new THREE.DirectionalLight(0xffbe86, 3.7);
-      this.sun.userData.dir = new THREE.Vector3(0.95, 0.85, 0.42);
-      this.renderer.toneMappingExposure = 1.18;
+      this.scene.background = new THREE.Color(0x3b3a40);
+      this.scene.fog = new THREE.FogExp2(0xa98873, 0.0115);
+      this.scene.add(new THREE.HemisphereLight(0x9db0cc, 0x54463c, q === 'low' ? 1.5 : 0.85));
+      this.sun = new THREE.DirectionalLight(0xffb478, 3.6);
+      this.sun.userData.dir = new THREE.Vector3(0.95, 0.72, 0.42);
+      this.renderer.toneMappingExposure = 1.05;
     }
+    this.scene.environmentIntensity = map.night ? 1.9 : 0.9;
     const sun = this.sun;
     sun.castShadow = true;
     const size = q === 'high' ? 2048 : q === 'medium' ? 1536 : 1024;
@@ -94,7 +98,10 @@ export class Stage {
       this.scene.add(light);
       this.flashes.push({ light, t: 1, dur: 1, power: 0 });
     }
-    if (map.night) this.setTorches(players);
+    if (map.night) {
+      this.setTorches(players);
+      this.scene.add(this.fill);
+    }
     this.buildComposer();
     this.resize();
   }
@@ -104,7 +111,7 @@ export class Stage {
     if (!this.map?.night) return;
     while (this.torches.length < n) {
       const first = this.torches.length === 0;
-      const spot = new THREE.SpotLight(0xfff1d6, first ? 190 : 110, 25, 0.5, 0.55, 1.35);
+      const spot = new THREE.SpotLight(0xfff1d6, first ? TORCH : TORCH * 0.6, 26, 0.46, 0.6, 0.85);
       if (first && this.quality === 'high') {
         spot.castShadow = true;
         spot.shadow.mapSize.set(1024, 1024);
@@ -122,22 +129,70 @@ export class Stage {
     const t = this.torches[i];
     if (!t) return;
     t.spot.visible = true;
-    t.spot.intensity = on ? (i === 0 ? 190 : 110) : 0;
+    t.spot.intensity = on ? (i === 0 ? TORCH : TORCH * 0.6) : 0;
     t.spot.position.set(x + Math.sin(aim) * 0.35, 1.75, z + Math.cos(aim) * 0.35);
     t.target.position.set(x + Math.sin(aim) * 9, 0.2, z + Math.cos(aim) * 9);
   }
+  /** ไฟอ่อน ๆ เหนือหัวผู้เล่นของเรา ให้แยกตัวออกจากพื้นมืดเสมอ */
+  readonly fill = new THREE.PointLight(0xffe2bd, 9, 9, 1.4);
   get torchCount(): number {
     return this.torches.length;
+  }
+
+  /* ---------- ภาพสะท้อนบนถนนเปียก ---------- */
+
+  private mirror: THREE.WebGLRenderTarget | null = null;
+  private readonly mirrorCam = new THREE.PerspectiveCamera();
+  /** วัตถุที่ไม่ต้องวาดในเงาสะท้อน (พื้น รอยบนพื้น หมอก) */
+  readonly noMirror: THREE.Object3D[] = [];
+  private mirrorTick = 0;
+
+  private renderMirror(): void {
+    const rt = this.mirror;
+    if (!rt || this.mirrorTick++ % 2) return; // ครึ่งอัตราเฟรมก็เนียนพอ
+    const c = this.camera;
+    const m = this.mirrorCam;
+    m.copy(c, false);
+    m.position.set(c.position.x, -c.position.y, c.position.z);
+    fwd.set(0, 0, -1).applyQuaternion(c.quaternion);
+    up.set(0, 1, 0).applyQuaternion(c.quaternion);
+    m.up.set(up.x, -up.y, up.z);
+    m.lookAt(m.position.x + fwd.x, m.position.y - fwd.y, m.position.z + fwd.z);
+    m.updateMatrixWorld();
+    shared.uMirrorM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
+    const seen = this.noMirror.map((o) => o.visible);
+    for (const o of this.noMirror) o.visible = false;
+    const shadows = this.renderer.shadowMap.autoUpdate;
+    const tone = this.renderer.toneMapping;
+    const hole = shared.uHole.value.w;
+    shared.uHole.value.w = -1;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.setRenderTarget(rt);
+    this.renderer.clear();
+    this.renderer.render(this.scene, m);
+    this.renderer.setRenderTarget(null);
+    this.renderer.toneMapping = tone;
+    this.renderer.shadowMap.autoUpdate = shadows;
+    shared.uHole.value.w = hole;
+    this.noMirror.forEach((o, i) => (o.visible = seen[i]!));
   }
 
   private buildComposer(): void {
     this.composer?.dispose();
     this.composer = null;
+    this.mirror?.dispose();
+    this.mirror = null;
+    shared.uMirror.value = null;
+    shared.uMirrorK.value = 0;
     if (this.quality !== 'high') return;
+    this.mirror = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType });
+    shared.uMirror.value = this.mirror.texture;
+    shared.uMirrorK.value = 1;
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), this.map?.night ? 0.42 : 0.28, 0.5, 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), this.map?.night ? 0.5 : 0.25, 0.6, 1.0);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
@@ -157,7 +212,7 @@ export class Stage {
   private distance(): number {
     const a = this.camera.aspect;
     const small = window.innerHeight < 500 ? 0.86 : 1; // จอเตี้ย (มือถือแนวนอน) เข้าใกล้ขึ้นให้ตัวละครไม่จิ๋ว
-    return (a < 1 ? 20 + (1 - a) * 14 : a < 1.5 ? 21 : 19.8) * small * this.zoom;
+    return (a < 1 ? 16.5 + (1 - a) * 11 : a < 1.5 ? 16.8 : 15.4) * small * this.zoom;
   }
 
   flash(x: number, y: number, z: number, color: number, power: number, dur: number, dist = 13): void {
@@ -214,9 +269,11 @@ export class Stage {
     shared.uTime.value = time;
   }
 
+  /** แหล่งไฟเพิ่มของฉาก (ถังไฟ) */
+  extra: LightSpot[] = [];
   private updateLights(dt: number, time: number): void {
     if (this.map && this.lights.length) {
-      const near = [...this.map.lights].map((l) => ({ l, d: (l.x - this.focus.x) ** 2 + (l.z - this.focus.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, this.lights.length);
+      const near = [...this.map.lights, ...this.extra].map((l) => ({ l, d: (l.x - this.focus.x) ** 2 + (l.z - this.focus.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, this.lights.length);
       const want = new Set(near.map((n) => n.l));
       for (const p of this.lights) if (p.spot && !want.has(p.spot) && p.k < 0.02) p.spot = null;
       const taken = new Set(this.lights.map((p) => p.spot));
@@ -234,6 +291,7 @@ export class Stage {
         p.k += ((on ? 1 : 0) - p.k) * damp(6, dt);
         let f = 1;
         if (p.spot?.flicker) f = Math.sin(time * 31 + p.spot.x) * Math.sin(time * 7.3 + p.spot.z) > 0.55 ? 0.15 : 1;
+        if (p.spot && p.spot.y < 1.6) f = 0.78 + Math.sin(time * 13 + p.spot.x) * 0.12 + Math.sin(time * 29 + p.spot.z) * 0.1;
         p.light.intensity = p.spot ? p.spot.power * p.k * f : 0;
       }
     }
@@ -262,6 +320,7 @@ export class Stage {
   }
 
   render(): void {
+    this.renderMirror();
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
@@ -288,3 +347,7 @@ export class Stage {
     return { x: (this.pv.x * 0.5 + 0.5) * window.innerWidth, y: (-this.pv.y * 0.5 + 0.5) * window.innerHeight, behind: this.pv.z > 1 };
   }
 }
+/** ความแรงไฟฉาย (จางช้ากว่าจริง เพื่อให้เห็นไกลโดยไม่ขาวตรงหน้า) */
+const TORCH = 21;
+const fwd = new THREE.Vector3();
+const up = new THREE.Vector3();

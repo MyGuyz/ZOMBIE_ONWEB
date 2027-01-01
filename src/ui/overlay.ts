@@ -2,7 +2,8 @@ import { WEAPONS } from '../config/weapons.ts';
 import type { Input } from '../input/input.ts';
 import type { Stage } from '../render/stage.ts';
 import { playerColor } from '../render/view.ts';
-import type { Fx } from '../sim/types.ts';
+import { ELITE_NAMES } from '../config/extras.ts';
+import type { Fx, Zombie } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 
 /** ชั้นวาด 2D ทับฉาก: ตัวเลขดาเมจ ชื่อเพื่อน ลูกศรชี้ของนอกจอ เป้าเล็ง */
@@ -70,6 +71,15 @@ export class Overlay {
         if (q.state === 'down') this.cross(s.x, s.y - 26, w.time);
       } else this.arrow(s.x, s.y, s.behind, q.state === 'up' ? c : '#ff4a3a', q.name);
     }
+    const ms = w.mission;
+    if (ms) {
+      if (ms.kind === 'hunt') {
+        const z = w.zombies[ms.slot];
+        if (z?.active && z.gen === ms.gen) this.target(stage, z.x, z.z, '#ffb02a', 'หัวโจก');
+      } else if (w.self.carry) this.target(stage, w.map.safe.x, w.map.safe.z, '#3ddc7a', 'ส่งลังที่นี่');
+      else for (const p of ms.pts) if (p.s === 0) this.target(stage, p.x, p.z, '#ffd21f', ms.kind === 'hold' ? 'ยึดจุดนี้' : ms.kind === 'gens' ? 'เครื่องปั่นไฟ' : 'ลังเสบียง');
+    }
+    for (const z of w.zombies) if (z.active && z.elite && z.ghost <= 0 && z.state !== 0) this.eliteBar(stage, z);
     for (const k of w.pickups.values()) if (k.kind === 'supply') this.target(stage, k.x, k.z, '#ff9a4a', 'เสบียง');
     let left = 0;
     for (const z of w.zombies) if (z.active) left++;
@@ -88,15 +98,15 @@ export class Overlay {
       const s = stage.project(n.x, n.y, n.z);
       const k = n.t / life;
       const pop = Math.min(1, n.t * 14);
-      const size = (n.crit ? 25 : 15) * (1.5 - pop * 0.5) + Math.min(9, n.v / 45);
+      const size = (n.crit ? 27 : 17) * (1.5 - pop * 0.5) + Math.min(9, n.v / 45);
       g.globalAlpha = 1 - k * k;
       g.font = `800 ${size.toFixed(0)}px K2D`;
       g.lineWidth = n.crit ? 5 : 3.5;
       g.strokeStyle = 'rgba(20,8,6,.85)';
       const y = s.y - 34 * (1 - (1 - k) * (1 - k));
-      const txt = `${Math.round(n.v)}${n.crit ? '!' : ''}`;
+      const txt = `-${Math.round(n.v)}`;
       g.strokeText(txt, s.x + n.ox, y);
-      g.fillStyle = n.crit ? '#ffd21f' : '#fff4ea';
+      g.fillStyle = n.crit ? '#ffc21f' : '#ff4a3c';
       g.fillText(txt, s.x + n.ox, y);
       return true;
     });
@@ -154,6 +164,24 @@ export class Overlay {
     draw('rgba(8,18,24,.75)', 5);
     draw(kill ? '#ff4a3a' : '#ffffff', 2);
     if (h.reloadT > 0) this.ring(x, y, gap + 15, 1 - h.reloadT / h.reloadDur);
+  }
+
+  /** ชื่อและหลอดเลือดลอยเหนือหัวโจก */
+  private eliteBar(stage: Stage, z: Zombie): void {
+    const s = stage.project(z.x, 2.25 * z.def.scale, z.z);
+    if (s.behind || s.x < -40 || s.x > innerWidth + 40 || s.y < -20 || s.y > innerHeight) return;
+    const g = this.g;
+    g.font = '700 13px K2D';
+    g.lineWidth = 4;
+    g.strokeStyle = 'rgba(8,12,14,.85)';
+    const c = ['', '#a8ccff', '#ff6a5c', '#ffa03a'][z.elite]!;
+    g.strokeText(ELITE_NAMES[z.elite]!, s.x, s.y - 5);
+    g.fillStyle = c;
+    g.fillText(ELITE_NAMES[z.elite]!, s.x, s.y - 5);
+    g.fillStyle = 'rgba(8,12,14,.8)';
+    g.fillRect(s.x - 25, s.y, 50, 5);
+    g.fillStyle = c;
+    g.fillRect(s.x - 24, s.y + 1, 48 * Math.max(0, Math.min(1, z.hp / z.maxHp)), 3);
   }
 
   private cross(x: number, y: number, t: number): void {

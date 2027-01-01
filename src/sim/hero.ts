@@ -2,6 +2,7 @@ import {
   ADREN, BARREL, CAR, COMBO, NADE, PLAYER, SUPPLIES, TRAP, UPGRADES, VENDING, ENDLESS_RESPAWN, upgradePrice,
   type PickupKind, type SupplyId, type UpgradeId,
 } from '../config/balance.ts';
+import { DASH, ELITE, MISSION, PERK, PERKS, PERK_IDS, TURRET, type PerkId } from '../config/extras.ts';
 import { GUN_TRACKS, SLOTS, WEAPONS, gunTrackPrice, type GunTrack, type Slot, type WeaponId } from '../config/weapons.ts';
 import { BLOATER_BLAST, type ZombieDef } from '../config/zombies.ts';
 import { clamp, damp, lerpAngle, wrapAngle } from '../core/math.ts';
@@ -23,12 +24,16 @@ export interface Command {
   nade: boolean;
   adren: boolean;
   interact: boolean;
+  dash: boolean;
+  turret: boolean;
+  /** เลือกการ์ดพลังใบที่ 0-2 */
+  perk: number;
   slot: Slot | null;
   cycle: number;
 }
 export const idleCommand = (): Command => ({
   mx: 0, mz: 0, aim: 0, reach: 6, assist: 'none', fire: false, melee: false, reload: false, nade: false,
-  adren: false, interact: false, slot: null, cycle: 0,
+  adren: false, interact: false, dash: false, turret: false, perk: -1, slot: null, cycle: 0,
 });
 
 export interface Gun { id: WeaponId; mag: number; reserve: number; up: Record<GunTrack, number> }
@@ -37,6 +42,9 @@ export type Prompt =
   | { kind: 'shop' }
   | { kind: 'revive'; name: string; k: number }
   | { kind: 'supply'; k: number }
+  | { kind: 'gen'; k: number }
+  | { kind: 'grab'; k: number }
+  | { kind: 'carry' }
   | { kind: 'trap'; price: number; ready: boolean; cd: number }
   | { kind: 'vending'; price: number; ready: boolean; cd: number };
 
@@ -52,6 +60,18 @@ export class Hero {
   readonly equip: Record<Slot, WeaponId> = { primary: 'mp5', secondary: 'm1911', melee: 'knife' };
   slot: Slot = 'primary';
   readonly ups: Record<UpgradeId, number> = { hp: 0, speed: 0, armor: 0, adren: 0, luck: 0 };
+  /** การ์ดพลังที่สะสมไว้ และใบที่รอเลือก */
+  readonly perks = Object.fromEntries(PERK_IDS.map((k) => [k, 0])) as Record<PerkId, number>;
+  offer: PerkId[] | null = null;
+  private owed = 0;
+  /** ป้อมปืนในกระเป๋า */
+  turrets = 0;
+  private turretSeq = 1;
+  dashCd = 0;
+  private dashT = 0;
+  private dashX = 0;
+  private dashZ = 0;
+  private readonly rammed = new Set<number>();
   nades = PLAYER.nadeStart;
   charm = 0;
 
@@ -102,17 +122,24 @@ export class Hero {
     return Math.round(WEAPONS[g.id].reserve * (1 + g.up.mag * 0.15));
   }
   dmgMul(id: WeaponId): number {
-    return 1 + (this.guns.get(id)?.up.dmg ?? 0) * GUN_TRACKS.dmg.step;
+    const rage = this.p.hp < this.p.maxHp * 0.5 ? this.perks.rage * PERK.rage : 0;
+    return (1 + (this.guns.get(id)?.up.dmg ?? 0) * GUN_TRACKS.dmg.step) * (1 + rage);
   }
   get critChance(): number {
-    return 0.06 + this.ups.luck * 0.04;
+    return 0.06 + this.ups.luck * 0.04 + this.perks.skull * PERK.crit;
+  }
+  get turretDmg(): number {
+    return TURRET.dmg * (1 + this.w.phase.wave * TURRET.perWave) * (1 + this.perks.tower * PERK.towerDmg);
+  }
+  private get fireRate(): number {
+    return (this.adrenT > 0 ? ADREN.fire : 1) * (1 + this.perks.hands * PERK.rate);
   }
   get spreadNow(): number {
     const moving = Math.hypot(this.p.vx, this.p.vz) > 1 ? 1.25 : 1;
     return WEAPONS[this.gun.id].spread * moving + this.bloom;
   }
   get speed(): number {
-    return PLAYER.speed * (1 + this.ups.speed * 0.06) * (this.adrenT > 0 ? ADREN.speed : 1);
+    return PLAYER.speed * (1 + this.ups.speed * 0.06) * (this.adrenT > 0 ? ADREN.speed : 1) * (this.p.carry ? MISSION.carrySlow : 1);
   }
 
   /* ---------------- step ---------------- */
@@ -135,6 +162,11 @@ export class Hero {
       if (this.adrenT <= 0) this.adren = 0;
     }
     p.adren = this.adrenT > 0;
+    if (cmd.perk >= 0) this.takePerk(cmd.perk);
+    if (this.dashCd > 0) {
+      this.dashCd -= dt;
+      if (this.dashCd <= 0) w.onFx({ k: 'dashReady' });
+    }
     for (const [k, v] of this.vendCd) this.vendCd.set(k, Math.max(0, v - dt));
 
     // แรงกระแทก
@@ -158,7 +190,9 @@ export class Hero {
       return;
     }
 
-    if (this.lastHurt > PLAYER.regenDelay && p.hp < p.maxHp * 0.5) p.hp = Math.min(p.maxHp * 0.5, p.hp + PLAYER.regenRate * dt);
+    const cap = p.maxHp * (0.5 + this.perks.tough * 0.25);
+    if (this.lastHurt > PLAYER.regenDelay / (1 + this.perks.tough * 0.6) && p.hp < cap) p.hp = Math.min(cap, p.hp + PLAYER.regenRate * (1 + this.perks.tough * 0.75) * dt);
+    if (cmd.turret) this.placeTurret();
 
     // เดิน
     let mx = cmd.mx;
@@ -167,6 +201,13 @@ export class Hero {
     if (ml > 1) {
       mx /= ml;
       mz /= ml;
+    }
+    if (cmd.dash) this.dash(mx, mz);
+    if (this.dashT > 0) {
+      this.dashStep(dt);
+      this.aimStep(dt);
+      this.weaponStep(dt);
+      return;
     }
     const sp = this.speed * (this.hold > 0 ? 0 : 1);
     const k = damp(14, dt);
@@ -181,6 +222,95 @@ export class Hero {
     this.weaponStep(dt);
     this.interactStep(dt);
     this.pickupStep();
+  }
+
+  /** พุ่งหลบไปทางที่เดิน (ยืนนิ่ง = ถอยหลัง) ระหว่างพุ่งไม่โดนทำร้าย */
+  private dash(mx: number, mz: number): void {
+    const { p, w } = this;
+    if (this.dashCd > 0 || this.dashT > 0) return;
+    const l = Math.hypot(mx, mz);
+    this.dashX = l > 0.15 ? mx / l : -Math.sin(p.aim);
+    this.dashZ = l > 0.15 ? mz / l : -Math.cos(p.aim);
+    this.dashT = DASH.time;
+    this.dashCd = DASH.cooldown * (1 - this.perks.ram * PERK.ramCd);
+    this.iframe = Math.max(this.iframe, DASH.iframe);
+    this.hold = 0;
+    this.rammed.clear();
+    w.emit({ k: 'dash', p: p.id, a: Math.round(Math.atan2(this.dashX, this.dashZ) * 100) / 100 });
+  }
+  private dashStep(dt: number): void {
+    const { p, w } = this;
+    const t = Math.min(dt, this.dashT);
+    this.dashT -= dt;
+    // ซอยก้าว ไม่ให้ทะลุแบริเออร์บาง ๆ
+    for (let i = 0; i < 4; i++) {
+      p.x += (this.dashX * DASH.speed * t) / 4;
+      p.z += (this.dashZ * DASH.speed * t) / 4;
+      w.col.resolve(p, PLAYER.radius);
+    }
+    p.vx = this.dashX * this.speed;
+    p.vz = this.dashZ * this.speed;
+    if (!this.perks.ram) return;
+    for (const z of w.zombies) {
+      if (!z.active || z.ghost > 0 || z.state === ZS.rise || this.rammed.has(z.slot)) continue;
+      const dx = z.x - p.x;
+      const dz = z.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > DASH.ramR + z.def.radius) continue;
+      this.rammed.add(z.slot);
+      w.hitZombie(z, DASH.ramDmg * this.perks.ram * (1 + w.phase.wave * 0.08), dx / (d || 1), dz / (d || 1), 14, KF.melee, 'melee');
+    }
+  }
+
+  private placeTurret(): void {
+    const { p, w } = this;
+    if (this.turrets <= 0) return;
+    const pos = { x: p.x + Math.sin(p.aim) * 1.3, z: p.z + Math.cos(p.aim) * 1.3 };
+    if (!w.col.clear(p.x, p.z, pos.x, pos.z, 0.2, false)) {
+      pos.x = p.x;
+      pos.z = p.z;
+    }
+    const mine = [...w.turrets.values()].filter((t) => t.owner === p.id);
+    if (mine.length >= TURRET.perPlayer) w.emit({ k: 'tgone', p: p.id, id: mine[0]!.id });
+    this.turrets--;
+    const r2 = (v: number): number => Math.round(v * 100) / 100;
+    w.emit({
+      k: 'turret', p: p.id, id: p.id * 1000 + this.turretSeq++, x: r2(pos.x), z: r2(pos.z),
+      ammo: Math.round(TURRET.ammo * (1 + this.perks.tower * PERK.towerAmmo)),
+    });
+  }
+
+  /* ---------------- การ์ดพลัง ---------------- */
+
+  /** ได้สิทธิ์เลือกการ์ดหนึ่งครั้ง (ถ้ายังไม่ได้เลือกของเก่า จะต่อคิวไว้) */
+  offerPerk(): void {
+    this.owed++;
+    this.deal();
+  }
+  private deal(): void {
+    if (this.offer || this.owed <= 0) return;
+    const pool = PERK_IDS.filter((k) => this.perks[k] < PERKS[k].max);
+    const out: PerkId[] = [];
+    while (out.length < 3 && pool.length) out.push(pool.splice(this.w.rng.int(0, pool.length - 1), 1)[0]!);
+    this.owed--;
+    if (!out.length) return;
+    this.offer = out;
+    this.w.onFx({ k: 'perkOffer' });
+  }
+  takePerk(i: number): void {
+    const id = this.offer?.[i];
+    if (!id) return;
+    this.perks[id]++;
+    this.offer = null;
+    if (id === 'plate') this.p.armor = Math.min(PLAYER.armorMax, this.p.armor + PERK.plate);
+    if (id === 'tower') this.turrets = Math.min(TURRET.carry, this.turrets + 1);
+    this.w.onFx({ k: 'perk', id });
+    this.deal();
+  }
+
+  onMission(coins: number): void {
+    this.earn(coins);
+    this.p.score += Math.round(MISSION.score * this.w.diff.score);
   }
 
   private someoneUp(): boolean {
@@ -295,7 +425,7 @@ export class Hero {
   private shoot(g: Gun): void {
     const { p, w } = this;
     const d = WEAPONS[g.id];
-    this.cool = Math.max(this.cool, -0.05) + 1 / (d.rate * (this.adrenT > 0 ? ADREN.fire : 1));
+    this.cool = Math.max(this.cool, -0.05) + 1 / (d.rate * this.fireRate);
     if (this.adrenT <= 0) g.mag--;
     this.stats.shots++;
     this.seed = (this.seed * 1103515245 + 12345) & 0xffff;
@@ -318,7 +448,7 @@ export class Hero {
     if (this.meleeCool > 0) return;
     const id = this.equip.melee;
     const d = WEAPONS[id];
-    this.meleeCool = 1 / (d.rate * (this.adrenT > 0 ? ADREN.fire : 1));
+    this.meleeCool = 1 / (d.rate * this.fireRate);
     this.meleeHit = { t: Math.min(0.14, this.meleeCool * 0.35), id, a: this.p.aim };
     // ฟันระหว่างรีโหลดได้ แต่ต้องเริ่มรีโหลดใหม่
     this.reloadT = 0;
@@ -358,7 +488,7 @@ export class Hero {
     const d = WEAPONS[g.id];
     if (d.slot === 'melee' || this.reloadT > 0 || g.mag >= this.magMax(g)) return;
     if (d.reserve > 0 && g.reserve <= 0) return;
-    this.reloadDur = this.reloadT = d.reload / (1 + g.up.rel * GUN_TRACKS.rel.step) / (this.adrenT > 0 ? 1.4 : 1);
+    this.reloadDur = this.reloadT = d.reload / (1 + g.up.rel * GUN_TRACKS.rel.step) / (1 + this.perks.hands * PERK.reload) / (this.adrenT > 0 ? 1.4 : 1);
     this.w.emit({ k: 'reload', p: this.p.id, w: g.id });
   }
 
@@ -420,7 +550,8 @@ export class Hero {
     if (src === 'barrel') this.hurt(BARREL.playerDmg * k, nx, nz);
     else if (src === 'car') this.hurt(CAR.playerDmg * k, nx, nz);
     else if (src === 'bloat') this.hurt(BLOATER_BLAST.playerDmg * k, nx, nz);
-    else if (by === this.p.id) this.hurt(Math.min(26, dmg * 0.14) * k, nx * 1.4, nz * 1.4);
+    else if (src === 'elite') this.hurt(ELITE.blast.playerDmg * k, nx, nz);
+    else if (src !== 'perk' && by === this.p.id) this.hurt(Math.min(26, dmg * 0.14) * k, nx * 1.4, nz * 1.4);
   }
 
   private goDown(): void {
@@ -432,6 +563,8 @@ export class Hero {
     this.adrenT = 0;
     this.reloadT = 0;
     this.hold = 0;
+    this.dashT = 0;
+    p.carry = false;
     this.meleeHit = null;
     this.bleed = PLAYER.bleedout;
     p.selfRev = this.charm > 0;
@@ -486,10 +619,13 @@ export class Hero {
     if (this.p.state === 'dead') this.respawn();
     else if (this.p.state === 'down') this.revived(PLAYER.reviveHp);
     this.earn(90 + wave * 25);
+    if (this.perks.plate) this.p.armor = Math.min(PLAYER.armorMax, this.p.armor + PERK.plate * this.perks.plate);
+    this.offerPerk();
   }
 
   lateJoin(wave: number): void {
     this.p.coins = PLAYER.startCoins + (wave - 1) * 260;
+    for (let i = 1; i < wave; i += 2) this.offerPerk();
     this.p.x = this.w.map.safe.x + (this.p.id - 2) * 0.8;
     this.p.z = this.w.map.safe.z + 2.2;
   }
@@ -497,19 +633,19 @@ export class Hero {
   /* ---------------- economy ---------------- */
 
   earn(v: number): void {
-    const n = Math.round(v);
+    const n = Math.round(v * this.w.diff.coins * (1 + this.perks.rich * PERK.coins));
     if (n <= 0) return;
     this.p.coins += n;
     this.w.onFx({ k: 'earn', v: n });
   }
 
-  onKill(def: ZombieDef, mine: boolean, mul: number, flags: number): void {
+  onKill(def: ZombieDef, mine: boolean, mul: number, flags: number, x: number, z: number): void {
     const { p, w } = this;
     if (p.state === 'dead') return;
     if (!mine) {
       // เพื่อนฆ่า ได้ส่วนแบ่ง; บอสได้เต็มทุกคน
       this.earn(def.coins * mul * (def.boss ? 1 : 0.35));
-      p.score += Math.round(def.score * 0.2);
+      p.score += Math.round(def.score * 0.2 * w.diff.score);
       return;
     }
     this.combo++;
@@ -517,7 +653,12 @@ export class Hero {
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const cm = w.comboMul(this.combo);
     p.kills++;
-    p.score += Math.round(def.score * cm * (flags & KF.melee ? 1.25 : 1));
+    if (this.perks.vamp && p.state === 'up') p.hp = Math.min(p.maxHp, p.hp + this.perks.vamp * PERK.vamp);
+    // ศพที่ตายเพราะแรงระเบิดไม่จุดต่อ กันระเบิดลูกโซ่ไม่รู้จบ
+    if (this.perks.boom && !(flags & KF.boom) && w.rng.chance(this.perks.boom * PERK.boom)) {
+      w.request({ k: 'boom', x, z, r: PERK.boomR, d: PERK.boomDmg + PERK.boomPerWave * w.phase.wave, src: 'perk' });
+    }
+    p.score += Math.round(def.score * w.diff.score * cm * (flags & KF.melee ? 1.25 : 1));
     this.earn(def.coins * cm * mul);
     if (this.combo % COMBO.step === 0) w.onFx({ k: 'combo', n: this.combo });
     if (this.adrenT <= 0 && this.adren < ADREN.need) {
@@ -607,6 +748,7 @@ export class Hero {
       }
       return;
     }
+    if (this.missionStep(dt)) return;
     this.hold = 0;
     for (let i = 0; i < w.map.traps.length; i++) {
       const pn = w.map.props[w.map.traps[i]!.panel]!;
@@ -635,6 +777,38 @@ export class Hero {
     }
     if (this.canShop) this.prompt = { kind: 'shop' };
   }
+
+  /** ปั่นไฟ หยิบลัง และส่งลังที่จุดปลอดภัย */
+  private missionStep(dt: number): boolean {
+    const { p, w, cmd } = this;
+    const m = w.mission;
+    const held = m?.kind === 'haul' ? m.pts.findIndex((o) => o.s === 1 && o.by === p.id) : -1;
+    p.carry = held >= 0;
+    if (!m || (m.kind !== 'gens' && m.kind !== 'haul')) return false;
+    this.asked -= dt;
+    if (held >= 0) {
+      this.prompt = { kind: 'carry' };
+      if (this.asked <= 0 && w.nearZone(p.x, p.z, 0.6)) {
+        this.asked = 0.5;
+        w.request({ k: 'mission', i: held, a: 'drop' });
+      }
+      return false;
+    }
+    for (let i = 0; i < m.pts.length; i++) {
+      const o = m.pts[i]!;
+      if (o.s !== 0 || this.asked > 0 || Math.hypot(o.x - p.x, o.z - p.z) > 1.9) continue;
+      const gen = m.kind === 'gens';
+      const done = this.holdStep(cmd.interact, dt, gen ? MISSION.useTime : MISSION.grabTime);
+      this.prompt = { kind: gen ? 'gen' : 'grab', k: this.hold };
+      if (done) {
+        this.asked = 0.5;
+        w.request({ k: 'mission', i, a: gen ? 'use' : 'grab' });
+      }
+      return true;
+    }
+    return false;
+  }
+  private asked = 0;
 
   private holdStep(on: boolean, dt: number, dur: number): boolean {
     if (!on) {
@@ -670,6 +844,7 @@ export class Hero {
       case 'nade': return this.nades >= PLAYER.nadeMax;
       case 'zone': return this.w.zone.up && this.w.zone.hp >= this.w.zone.max - 1;
       case 'self': return this.charm > 0;
+      case 'turret': return this.turrets >= TURRET.carry;
     }
   }
 
@@ -681,6 +856,7 @@ export class Hero {
     else if (id === 'armor') this.p.armor = Math.min(PLAYER.armorMax, this.p.armor + 50);
     else if (id === 'nade') this.nades++;
     else if (id === 'self') this.charm = 1;
+    else if (id === 'turret') this.turrets++;
     else this.w.request({ k: 'zonefix' });
     this.w.onFx({ k: 'bought' });
     return true;

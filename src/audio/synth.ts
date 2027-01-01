@@ -158,6 +158,22 @@ export function pluck(freq: number, len: number, damping: number, buzz: number):
 }
 
 const RECIPES: Record<string, () => Buf> = {
+  shot_m4: () => gun({ crack: 1.4, bright: 12500, body: 1.25, bodyLp: 3300, thump: 1.2, f: 84, tail: 0.3, drive: 2.8, len: 0.7, mech: 0.8 }),
+  shot_awm: () => gun({ crack: 1.7, bright: 9000, body: 2.6, bodyLp: 2100, thump: 2.6, f: 44, tail: 0.75, drive: 3.6, len: 1.9, mech: 0 }),
+  shot_flame: () => {
+    const b = buf(0.3);
+    addNoise(b, { dur: 0.3, gain: 3.4, lp: 1300, lpEnd: 700, hp: 90, decay: 0.14, attack: 0.03 });
+    addNoise(b, { dur: 0.28, gain: 1.1, lp: 5200, hp: 1800, decay: 0.1, attack: 0.02 });
+    return finish(b, 1.3, 0.6);
+  },
+  dash: () => {
+    const b = buf(0.34);
+    addNoise(b, { dur: 0.32, gain: 3.4, lp: 600, lpEnd: 3600, hp: 200, decay: 0.1, attack: 0.03 });
+    addTone(b, { dur: 0.12, gain: 0.7, f0: 150, f1: 60, decay: 0.04 });
+    return finish(b, 1.1, 0.65);
+  },
+  perk: () => chime([[0, 440], [0.07, 659.25], [0.14, 880], [0.21, 1318.5]], 1.1, 0.25, 'saw'),
+  mission: () => chime([[0, 392], [0.12, 392], [0.24, 587.3]], 0.9, 0.2, 'saw'),
   shot_mp5: () => gun({ crack: 1, bright: 11000, body: 0.9, bodyLp: 3600, thump: 0.75, f: 92, tail: 0.13, drive: 2.1, len: 0.42, mech: 0.5 }),
   shot_uzi: () => gun({ crack: 1.1, bright: 12500, body: 0.75, bodyLp: 4300, thump: 0.55, f: 110, tail: 0.11, drive: 2.1, len: 0.34, mech: 0.6 }),
   shot_m1911: () => gun({ crack: 1.1, bright: 10500, body: 1.1, bodyLp: 3000, thump: 1, f: 82, tail: 0.18, drive: 2.3, len: 0.5, mech: 0.55 }),

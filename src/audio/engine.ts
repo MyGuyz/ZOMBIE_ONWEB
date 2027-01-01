@@ -26,9 +26,13 @@ export class AudioEngine {
   /** ต้องเรียกจากการแตะ/คลิกครั้งแรก (กฎของเบราว์เซอร์) */
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // iOS ใช้สถานะ 'interrupted' ตอนมีสายเข้าหรือสลับแอป จึงเช็กแค่ว่ายังไม่วิ่ง
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
       return;
     }
+    // iPhone ที่ปิดเสียงด้วยสวิตช์ข้างเครื่องจะตัด Web Audio ทิ้ง ต้องประกาศว่าเป็นสื่อ
+    const ses = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (ses) ses.type = 'playback';
     let ctx: AudioContext;
     try {
       ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -63,8 +67,9 @@ export class AudioEngine {
     this.amb.connect(this.master);
     this.master.connect(comp).connect(ctx.destination);
     this.setVolume(this.vol.master, this.vol.music);
-    void ctx.resume();
+    void ctx.resume().catch(() => {});
     this.warmUp();
+    if (this.ambKind) this.ambience(this.ambKind);
   }
 
   setVolume(master: number, music: number): void {
@@ -154,7 +159,12 @@ export class AudioEngine {
     src.start(o.at ?? 0);
   }
 
-  /** เสียงบรรยากาศวนตามด่าน */
+  get running(): boolean {
+    return this.ctx?.state === 'running';
+  }
+  private ambKind: 'day' | 'night' | null = null;
+
+  /** เสียงบรรยากาศวนตามด่าน (ถ้ายังไม่ปลดล็อกเสียง จะเริ่มเองตอนปลดล็อก) */
   ambience(kind: 'day' | 'night' | null): void {
     for (const n of this.ambNodes) {
       try {
@@ -165,6 +175,7 @@ export class AudioEngine {
       n.disconnect();
     }
     this.ambNodes = [];
+    this.ambKind = kind;
     const ctx = this.ctx;
     if (!ctx || !kind) return;
     const layer = (d: Float32Array<ArrayBuffer>, vol: number, lfo: number): void => {

@@ -7,7 +7,7 @@ import { botCommand, checkSane } from './helpers.ts';
 /** ให้บอทเล่นยาว ๆ แบบอมตะ เพื่อหาอาการค้าง/NaN และยืนยันว่าเกมเดินถึงจบได้ (แยกไฟล์ต่อด่านเพื่อรันขนาน) */
 export function soak(mode: Mode, map: MapId): void {
   it(`soak ${mode} ${map}`, () => {
-    const w = new World({ mode, map }, 1, 'Bot', true);
+    const w = new World({ mode, map, diff: 'normal' }, 1, 'Bot', true);
     for (const g of w.hero.guns.values()) g.up.dmg = 5;
     let peak = 0;
     const waves = new Map<number, number>();

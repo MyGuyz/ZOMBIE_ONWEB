@@ -3,7 +3,7 @@ import { icon, type IconName } from '../ui/icons.ts';
 
 /** จอยสติ๊กเสมือน: ครึ่งซ้ายเดิน (ลอยตามนิ้ว) ปุ่มยิงขวาลากเพื่อเล็งเอง หรือแตะค้างให้ล็อกเป้าอัตโนมัติ */
 
-type Btn = 'melee' | 'reload' | 'nade' | 'adren' | 'use' | 'swap';
+type Btn = 'melee' | 'reload' | 'nade' | 'adren' | 'use' | 'swap' | 'dash' | 'turret';
 const R = 52;
 
 export class TouchControls {
@@ -45,7 +45,7 @@ export class TouchControls {
       return b;
     };
     this.root = el('div', { class: 'touch' }, [
-      zone, fire, mk('swap', 'swap', 'สลับ'), mk('melee', 'knife', 'ฟัน'), mk('reload', 'reload', 'รีโหลด'), mk('nade', 'nade', 'ระเบิด'), mk('adren', 'bolt', 'คลั่ง'), mk('use', 'hand', 'ใช้'),
+      zone, fire, mk('swap', 'swap', 'สลับ'), mk('melee', 'knife', 'ฟัน'), mk('reload', 'reload', 'รีโหลด'), mk('nade', 'nade', 'ระเบิด'), mk('adren', 'bolt', 'คลั่ง'), mk('use', 'hand', 'ใช้'), mk('dash', 'dash', 'พุ่ง'), mk('turret', 'turret', 'ป้อม'),
     ]);
     layer.append(this.root);
 

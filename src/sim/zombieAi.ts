@@ -1,4 +1,5 @@
 import { PLAYER } from '../config/balance.ts';
+import { BRUTE_CHARGE, LEAP } from '../config/extras.ts';
 import { damp, lerpAngle, clamp, TAU } from '../core/math.ts';
 import { ZS, type Player, type Zombie } from './types.ts';
 import type { World } from './world.ts';
@@ -100,12 +101,16 @@ function stepOne(w: World, z: Zombie, dt: number): void {
       if (z.t <= 0) finishCast(w, z, live, dist);
       return;
     case ZS.charge: {
-      const v = 17;
+      if (z.kind === 'runner') {
+        leapStep(w, z, live, dist, dx, dz, dt);
+        return;
+      }
+      const v = z.def.boss ? 17 : 13;
       z.x += Math.sin(z.a) * v * dt;
       z.z += Math.cos(z.a) * v * dt;
       z.moving = v * 0.6;
       z.phase += z.moving * dt;
-      smash(w, z);
+      if (def.boss) smash(w, z);
       if (z.t <= 0) {
         z.state = ZS.recover;
         z.t = 0.7;
@@ -121,6 +126,21 @@ function stepOne(w: World, z: Zombie, dt: number): void {
   if (live) {
     if (def.boss && z.cd2 <= 0 && dist < 16) {
       startSpecial(w, z, live, dist, face);
+      return;
+    }
+    if (z.kind === 'runner' && w.phase.wave >= LEAP.from && z.cd2 <= 0 && z.los && dist > LEAP.min && dist < LEAP.max) {
+      // ย่อตัวแล้วกระโจน
+      z.state = ZS.cast;
+      z.move = 4;
+      z.t = LEAP.windup;
+      z.a = face;
+      z.cd2 = LEAP.cd * (0.7 + w.rng.next() * 0.8);
+      return;
+    }
+    if (z.kind === 'brute' && w.phase.wave >= BRUTE_CHARGE.from && z.cd2 <= 0 && z.los && dist > BRUTE_CHARGE.min && dist < BRUTE_CHARGE.max) {
+      z.state = ZS.cast;
+      z.cd2 = BRUTE_CHARGE.cd * (0.8 + w.rng.next() * 0.6);
+      beginCharge(w, z, dist, face, w.biteDamage(z));
       return;
     }
     if (def.spit > 0 && !def.boss && z.los && dist < def.spit && dist > 2.6 && z.cd <= 0) {
@@ -187,6 +207,21 @@ function stepOne(w: World, z: Zombie, dt: number): void {
   z.moving += (Math.abs(speed) - z.moving) * damp(8, dt);
   z.phase += z.moving * dt;
   z.a = lerpAngle(z.a, speed < 0 || z.los ? face : Math.atan2(sx, sz), damp(def.boss ? 5 : 8, dt));
+}
+
+/** ตัวไวกระโจน: หลบได้ด้วยการพุ่งหรือเดินออกข้าง */
+function leapStep(w: World, z: Zombie, live: Player | null, dist: number, dx: number, dz: number, dt: number): void {
+  z.x += Math.sin(z.a) * LEAP.speed * dt;
+  z.z += Math.cos(z.a) * LEAP.speed * dt;
+  z.moving = LEAP.speed * 0.5;
+  z.phase += z.moving * dt;
+  const hit = live && dist < z.def.radius + PLAYER.radius + 0.35;
+  if (hit) strike(w, z, live, dist, dx, dz);
+  if (hit || z.t <= 0) {
+    z.state = ZS.recover;
+    z.t = 0.45;
+    z.cd = z.def.cooldown;
+  }
 }
 
 function relocate(w: World, z: Zombie): void {
@@ -269,6 +304,10 @@ function finishCast(w: World, z: Zombie, live: Player | null, dist: number): voi
       w.emit({ k: 'spit', x: r2(z.x), z: r2(z.z), tx: r2(z.x + Math.sin(a) * reach), tz: r2(z.z + Math.cos(a) * reach), t: r2(t), d: fire ? 18 : 14, f: fire ? 1 : 0 });
     }
     z.cd = z.def.cooldown;
+  } else if (z.move === 4) {
+    z.state = ZS.charge;
+    z.t = LEAP.time;
+    if (live) z.a = Math.atan2(live.x + live.vx * 0.2 - z.x, live.z + live.vz * 0.2 - z.z);
   } else if (z.move === 2) {
     z.state = ZS.charge;
     z.t = clamp((dist + 4) / 17, 0.5, 0.82);

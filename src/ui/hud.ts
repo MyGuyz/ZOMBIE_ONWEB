@@ -1,4 +1,5 @@
 import { ADREN, COMBO, PICKUP_INFO, PLAYER, WAVES_TO_WIN, ZONE } from '../config/balance.ts';
+import { DASH, MISSIONS, PERK, PERKS } from '../config/extras.ts';
 import { SLOTS, WEAPONS } from '../config/weapons.ts';
 import { ZOMBIES } from '../config/zombies.ts';
 import { clamp } from '../core/math.ts';
@@ -7,7 +8,7 @@ import { playerColor } from '../render/view.ts';
 import type { Fx, Player } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { cls, el, mmss, num, style, text } from './dom.ts';
-import { gunIcon, icon } from './icons.ts';
+import { PERK_ICON, gunIcon, icon } from './icons.ts';
 import { Minimap } from './minimap.ts';
 
 /** HUD ระหว่างเล่น: อ่านสถานะจาก World ทุกเฟรม และแสดงประกาศจากเหตุการณ์ */
@@ -31,6 +32,19 @@ export class Hud {
   private readonly adBox = el('div', { class: 'adren' }, [this.adBar, el('span')]);
   private readonly mates = el('div', { class: 'mates' });
   private readonly mateRows = new Map<number, { root: HTMLElement; name: HTMLElement; bar: HTMLElement; note: HTMLElement }>();
+  private readonly score = el('span', { class: 'score' });
+  private readonly who = el('span', { class: 'who' });
+  private readonly arN = el('em');
+  private readonly dashBar = el('i');
+  private readonly sound = el('button', { class: 'pause sound', type: 'button', 'aria-label': 'ปิดเปิดเสียง', onclick: () => this.setSound(this.onMute()) });
+  private readonly mission = el('div', { class: 'mission' });
+  private readonly mName = el('b');
+  private readonly mHow = el('span');
+  private readonly mTime = el('em');
+  private readonly mBar = el('i');
+  private readonly cards = el('div', { class: 'cards' });
+  private readonly perkRow = el('div', { class: 'perks' });
+  onMute: () => boolean = () => true;
   private readonly wave = el('strong');
   private readonly sub = el('span');
   private readonly waveBar = el('i');
@@ -40,7 +54,7 @@ export class Hud {
   private readonly bossBar = el('i');
   private readonly coins = el('b');
   private readonly coinGain = el('em');
-  private readonly slots: { root: HTMLElement; id: string; count: HTMLElement }[] = [];
+  private readonly slots: { root: HTMLElement; id: string; name: HTMLElement; count: HTMLElement }[] = [];
   private readonly ammo = el('b');
   private readonly reserve = el('span');
   private readonly gunName = el('span', { class: 'gun-name' });
@@ -75,9 +89,10 @@ export class Hud {
     const slots = el('div', { class: 'slots' });
     SLOTS.forEach((s, i) => {
       const count = el('small');
-      const r = el('button', { class: 'slot', type: 'button', 'aria-label': s, onclick: () => (w.hero.cmd.slot = s, w.hero.setSlot(s)) }, [el('kbd', {}, [String(i + 1)]), count]);
+      const name = el('span');
+      const r = el('button', { class: 'slot', type: 'button', 'aria-label': s, onclick: () => (w.hero.cmd.slot = s, w.hero.setSlot(s)) }, [el('kbd', {}, [String(i + 1)]), name, count]);
       slots.append(r);
-      this.slots.push({ root: r, id: '', count });
+      this.slots.push({ root: r, id: '', name, count });
     });
     this.skip.addEventListener('click', () => this.onSkip());
     this.boss.append(this.bossName, el('div', { class: 'bar' }, [this.bossBar]));
@@ -87,34 +102,41 @@ export class Hud {
       this.hurtFx, this.adrenFx,
       el('div', { class: 'tl' }, [
         el('div', { class: 'vitals' }, [
-          el('div', { class: 'hprow' }, [icon('heart'), this.hp]),
-          el('div', { class: 'bar hp' }, [this.hpBar]),
-          el('div', { class: 'bar armor' }, [this.arBar]),
+          this.who,
+          el('div', { class: 'vrow' }, [icon('plus'), el('div', { class: 'bar hp' }, [this.hpBar, this.hp])]),
+          el('div', { class: 'vrow ar' }, [icon('shield'), el('div', { class: 'bar armor' }, [this.arBar, this.arN])]),
+          el('div', { class: 'vrow ds' }, [icon('dash'), el('div', { class: 'bar' }, [this.dashBar])]),
           this.adBox,
         ]),
-        this.mates,
+        this.mission, this.mates,
       ]),
       el('div', { class: 'tc' }, [
-        el('div', { class: 'wave' }, [this.wave, this.sub, el('div', { class: 'bar' }, [this.waveBar])]),
+        el('div', { class: 'wave' }, [this.wave, this.score, this.sub, el('div', { class: 'bar' }, [this.waveBar])]),
         this.skip, this.boss, this.zone, this.bonus,
       ]),
       el('div', { class: 'tr' }, [
         el('button', { class: 'pause', type: 'button', 'aria-label': 'หยุดเกม', onclick: () => this.onPause() }, [icon('pause')]),
-        this.map.canvas,
+        this.map.canvas, this.sound,
         el('div', { class: 'coins' }, [icon('coin'), this.coins, this.coinGain]),
       ]),
-      this.combo, this.banner, this.feed, this.center, this.prompt,
+      this.combo, this.banner, this.feed, this.center, this.prompt, this.cards,
       el('div', { class: 'br' }, [
         el('div', { class: 'ammo' }, [this.gunName, el('div', {}, [this.ammo, this.reserve])]),
-        slots, this.nades,
+        this.perkRow, slots, this.nades,
       ]),
     ]);
+    this.mission.append(el('div', {}, [icon('flag'), this.mName, this.mTime]), this.mHow, el('div', { class: 'bar' }, [this.mBar]));
     this.prompt.addEventListener('pointerdown', (e) => {
       if (w.hero.prompt?.kind === 'shop') {
         e.preventDefault();
         this.onShop();
       }
     });
+  }
+
+  setSound(on: boolean): void {
+    this.sound.replaceChildren(icon(on ? 'sound' : 'mute'));
+    cls(this.sound, 'off', !on);
   }
 
   /* ---------------- events ---------------- */
@@ -152,6 +174,27 @@ export class Hud {
       case 'revive':
         this.note(`${name(f.by)} ชุบ${name(f.p)}ขึ้นมา`);
         break;
+      case 'mission':
+        if (f.m && f.m.id !== this.missionId) {
+          this.missionId = f.m.id;
+          this.say(`ภารกิจ: ${MISSIONS[f.m.kind].name}`, MISSIONS[f.m.kind].how, 'gold');
+        }
+        break;
+      case 'mdone':
+        if (f.ok) this.say('ภารกิจสำเร็จ', `ได้ ${num(f.c)} เหรียญ และกล่องเสบียงตรงจุดภารกิจ`, 'good');
+        else this.say('ภารกิจล้มเหลว', 'ฝูงเสริมกำลังบุกเข้ามา', 'danger');
+        break;
+      case 'mstep':
+        if (f.p !== w.me) this.note(f.kind === 'gens' ? `${name(f.p)} เปิดเครื่องปั่นไฟแล้ว` : f.done ? `${name(f.p)} ส่งลังแล้ว` : `${name(f.p)} แบกลังอยู่`);
+        break;
+      case 'perk': {
+        const d = PERKS[f.id as keyof typeof PERKS];
+        this.note(`ได้พลัง ${d.name}`);
+        break;
+      }
+      case 'tgone':
+        if (f.p === w.me) this.note('ป้อมปืนกระสุนหมด');
+        break;
       case 'adrenReady':
         this.note(this.input.isTouch ? 'Adrenaline เต็ม แตะปุ่มคลั่ง' : 'Adrenaline เต็ม กด Q');
         break;
@@ -182,7 +225,14 @@ export class Hud {
     const p = w.self;
     const touch = this.input.isTouch;
 
-    text(this.hp, Math.max(0, Math.ceil(p.hp)));
+    text(this.who, p.name || 'ผู้รอดชีวิต');
+    text(this.hp, `${Math.max(0, Math.ceil(p.hp))} HP`);
+    text(this.arN, p.armor > 0 ? Math.ceil(p.armor) : '');
+    style(this.dashBar, 'transform', `scaleX(${clamp(1 - h.dashCd / (DASH.cooldown * (1 - h.perks.ram * PERK.ramCd)), 0, 1).toFixed(2)})`);
+    cls(this.hpBar, 'low', p.hp < p.maxHp * 0.35);
+    text(this.score, `คะแนน ${num(p.score)}`);
+    this.updateMission();
+    this.updateCards();
     style(this.hpBar, 'transform', `scaleX(${clamp(p.hp / p.maxHp, 0, 1).toFixed(3)})`);
     style(this.arBar, 'transform', `scaleX(${clamp(p.armor / PLAYER.armorMax, 0, 1).toFixed(3)})`);
     style(this.adBar, 'transform', `scaleX(${clamp(h.adren / ADREN.need, 0, 1).toFixed(3)})`);
@@ -202,10 +252,13 @@ export class Hud {
         u.id = id;
         u.root.querySelector('svg')?.remove();
         u.root.append(gunIcon(id));
+        text(u.name, WEAPONS[id].name);
       }
       cls(u.root, 'on', h.slot === s);
       const g = h.guns.get(id)!;
-      text(u.count, s === 'melee' ? '' : s === 'primary' ? g.mag + g.reserve : '∞');
+      text(u.count, s === 'melee' ? '' : s === 'primary' ? `${g.mag}/${g.reserve}` : `${g.mag}/∞`);
+      cls(u.root, 'rel', h.slot === s && h.reloadT > 0);
+      cls(u.root, 'low', s !== 'melee' && g.mag <= h.magMax(g) * 0.25);
       cls(u.root, 'empty', s === 'primary' && g.mag + g.reserve === 0);
     });
     const g = h.gun;
@@ -215,10 +268,10 @@ export class Hud {
     text(this.reserve, d.slot === 'melee' ? '' : d.reserve ? `/ ${g.reserve}` : '/ ∞');
     cls(this.ammo, 'low', d.slot !== 'melee' && g.mag <= h.magMax(g) * 0.25);
     cls(this.ammo, 'rel', h.reloadT > 0);
-    const nk = `${h.nades}|${h.charm}`;
+    const nk = `${h.nades}|${h.charm}|${h.turrets}`;
     if (this.nades.dataset.k !== nk) {
       this.nades.dataset.k = nk;
-      this.nades.replaceChildren(...Array.from({ length: h.nades }, () => icon('nade')), ...(h.charm ? [icon('charm')] : []));
+      this.nades.replaceChildren(...Array.from({ length: h.nades }, () => icon('nade')), ...(h.charm ? [icon('charm')] : []), ...Array.from({ length: h.turrets }, () => icon('turret')));
     }
 
     // เงิน คอมโบ
@@ -255,6 +308,50 @@ export class Hud {
     }
     this.map.draw(dt);
     this.tipT += dt;
+  }
+
+  private missionId = 0;
+  private updateMission(): void {
+    const m = this.w.mission;
+    cls(this.mission, 'show', !!m);
+    if (!m) return;
+    const M = MISSIONS[m.kind];
+    const done = m.pts.filter((p) => p.s === 2).length;
+    text(this.mName, M.name);
+    text(this.mHow, m.kind === 'gens' || m.kind === 'haul' ? `${M.how} (${done}/${m.pts.length})` : M.how);
+    text(this.mTime, mmss(m.t));
+    cls(this.mission, 'late', m.t < 15);
+    const z = this.w.zombies[m.slot];
+    const k = m.kind === 'hunt' && z ? 1 - z.hp / z.maxHp : m.k;
+    style(this.mBar, 'transform', `scaleX(${clamp(k, 0, 1).toFixed(3)})`);
+  }
+
+  /** การ์ดพลังให้เลือก 1 ใน 3 เกมไม่หยุด จะเลือกตอนไหนก็ได้ */
+  private cardKey = '';
+  private perkKey = '';
+  private updateCards(): void {
+    const h = this.w.hero;
+    const offer = h.offer;
+    const key = offer && !this.w.over ? offer.join() + this.input.isTouch : '';
+    if (key !== this.cardKey) {
+      this.cardKey = key;
+      this.cards.replaceChildren(...(key && offer ? [
+        el('p', {}, ['เลือกพลัง 1 ใบ']),
+        ...offer.map((id, i) => el('button', { type: 'button', onclick: () => h.takePerk(i) }, [
+          this.input.isTouch ? '' : el('kbd', {}, [String(i + 4)]), icon(PERK_ICON[id]), el('b', {}, [PERKS[id].name]), el('span', {}, [PERKS[id].desc]),
+          el('small', {}, [h.perks[id] ? `มีแล้ว ${h.perks[id]}/${PERKS[id].max}` : 'ใหม่']),
+        ])),
+      ] : []));
+      cls(this.cards, 'show', !!key);
+    }
+    const pk = JSON.stringify(h.perks);
+    if (pk === this.perkKey) return;
+    this.perkKey = pk;
+    this.perkRow.replaceChildren(...(Object.keys(PERKS) as (keyof typeof PERKS)[]).filter((id) => h.perks[id]).map((id) => {
+      const e = el('span', { title: PERKS[id].name }, [icon(PERK_ICON[id])]);
+      if (h.perks[id] > 1) e.append(String(h.perks[id]));
+      return e;
+    }));
   }
 
   private updateMates(): void {
@@ -344,6 +441,9 @@ export class Hud {
       case 'shop': t = touch ? 'แตะที่นี่เพื่อเปิดร้าน' : 'กด E เปิดร้านค้า'; break;
       case 'revive': t = `${key}ค้างไว้ ชุบ${pr.name}`; k = pr.k; break;
       case 'supply': t = `${key}ค้างไว้ เปิดกล่องเสบียง`; k = pr.k; break;
+      case 'gen': t = `${key}ค้างไว้ เปิดเครื่องปั่นไฟ`; k = pr.k; break;
+      case 'grab': t = `${key}ค้างไว้ ยกลัง`; k = pr.k; break;
+      case 'carry': t = 'แบกลังกลับจุดปลอดภัย'; break;
       case 'trap': t = pr.ready ? `${key} เปิดรั้วไฟฟ้า ${pr.price} เหรียญ` : `รั้วไฟฟ้ากำลังชาร์จ ${Math.ceil(pr.cd)} วินาที`; break;
       case 'vending': t = pr.ready ? `${key} ซื้อน้ำฟื้นพลัง ${pr.price} เหรียญ` : `ตู้น้ำกำลังเติม ${Math.ceil(pr.cd)} วินาที`; break;
     }
@@ -383,6 +483,8 @@ export class Hud {
     t.state('adren', up && ready, true);
     t.state('melee', up);
     t.state('swap', up);
-    t.state('use', up && !!h.prompt && h.prompt.kind !== 'shop', true);
+    t.state('dash', up, h.dashCd <= 0);
+    t.state('turret', up && h.turrets > 0, false, String(h.turrets));
+    t.state('use', up && !!h.prompt && h.prompt.kind !== 'shop' && h.prompt.kind !== 'carry', true);
   }
 }

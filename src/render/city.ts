@@ -4,14 +4,14 @@ import { PROPS, type PropKind } from '../config/props.ts';
 import { Rng } from '../core/math.ts';
 import type { World } from '../sim/world.ts';
 import { assets } from './assets.ts';
-import { beamMaterial, surface, type Quality } from './materials.ts';
-import { Parts } from './parts.ts';
-import { propGeometry, wreckGeometry } from './propModels.ts';
+import { lib, type ItemSet } from './library.ts';
+import { beamMaterial, ground as groundMat, solid, wall as wallMat, type Quality } from './materials.ts';
 
 /** สร้างเมืองทั้งด่านจาก MapData: พื้นถนน ตึก ป้าย ของในฉาก แนวกันชน */
 
 const GROUND_PX = 2048;
 
+/** สีเส้นถนน ป้ายบนพื้น และคราบ (โปร่งใส) วางทับลายพื้นใน shader */
 function paintGround(m: MapData, k: number): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = cv.height = GROUND_PX * k;
@@ -20,14 +20,6 @@ function paintGround(m: MapData, k: number): THREE.CanvasTexture {
   const rng = new Rng(77);
   const s = GROUND_PX / (m.half * 2);
   const X = (v: number): number => (v + m.half) * s;
-  const night = m.night;
-  g.fillStyle = night ? '#3b3f47' : '#5a5a5e';
-  g.fillRect(0, 0, GROUND_PX, GROUND_PX);
-  // ปะยางมะตอย
-  for (let i = 0; i < 110; i++) {
-    g.fillStyle = `rgba(${rng.chance(0.5) ? '20,20,24' : '120,118,116'},${rng.range(0.05, 0.16)})`;
-    g.fillRect(rng.range(0, GROUND_PX), rng.range(0, GROUND_PX), rng.range(20, 130), rng.range(20, 130));
-  }
   // เส้นแบ่งเลนตามถนน
   const line = (x0: number, z0: number, x1: number, z1: number, w: number, c: string, dash: number[] = []): void => {
     g.strokeStyle = c;
@@ -39,8 +31,8 @@ function paintGround(m: MapData, k: number): THREE.CanvasTexture {
     g.stroke();
     g.setLineDash([]);
   };
-  const white = night ? 'rgba(190,195,200,.5)' : 'rgba(238,234,222,.78)';
-  const yellow = night ? 'rgba(205,165,50,.6)' : 'rgba(250,196,40,.9)';
+  const white = 'rgba(214,212,200,.85)';
+  const yellow = 'rgba(214,160,40,.9)';
   const road = (c: number, w: number, vertical: boolean): void => {
     const a = (u: number, v0: number, v1: number, lw: number, col: string, d?: number[]): void =>
       vertical ? line(c + u, v0, c + u, v1, lw, col, d) : line(v0, c + u, v1, c + u, lw, col, d);
@@ -51,10 +43,10 @@ function paintGround(m: MapData, k: number): THREE.CanvasTexture {
       a(w / 4, -m.half, m.half, 0.12, white, [1.6, 1.8]);
     } else a(0, -m.half, m.half, 0.11, w > 5 ? yellow : white, [1.3, 1.6]);
     // ขอบทางขาวแดง
-    for (const e of [-1, 1]) a((w / 2 - 0.1) * e, -m.half, m.half, 0.16, night ? 'rgba(170,170,165,.5)' : 'rgba(240,238,230,.8)', [1, 1]);
+    for (const e of [-1, 1]) a((w / 2 - 0.1) * e, -m.half, m.half, 0.16, 'rgba(205,202,192,.75)', [1, 1]);
     for (const e of [-1, 1]) {
       g.lineDashOffset = s;
-      a((w / 2 - 0.1) * e, -m.half, m.half, 0.16, night ? 'rgba(150,40,40,.5)' : 'rgba(205,45,40,.8)', [1, 1]);
+      a((w / 2 - 0.1) * e, -m.half, m.half, 0.16, 'rgba(170,40,34,.75)', [1, 1]);
       g.lineDashOffset = 0;
     }
   };
@@ -65,8 +57,7 @@ function paintGround(m: MapData, k: number): THREE.CanvasTexture {
   // สี่แยก: ลบเส้นแล้ววาดทางม้าลาย
   for (const a of roadsX) {
     for (const b of roadsZ) {
-      g.fillStyle = night ? '#373b43' : '#56565a';
-      g.fillRect(X(a.c - a.w / 2), X(b.c - b.w / 2), a.w * s, b.w * s);
+      g.clearRect(X(a.c - a.w / 2), X(b.c - b.w / 2), a.w * s, b.w * s);
       if (a.w > 5 && b.w > 5) {
         g.fillStyle = white;
         for (let i = -a.w / 2 + 0.5; i < a.w / 2 - 0.4; i += 1) for (const e of [-1, 1]) g.fillRect(X(a.c + i), X(b.c + e * (b.w / 2 + 1) - 0.8), 0.52 * s, 1.6 * s);
@@ -86,41 +77,11 @@ function paintGround(m: MapData, k: number): THREE.CanvasTexture {
       }
     }
   }
-  // ทางเท้าปูตัวหนอน / พื้นลานแต่ละแบบ
-  for (const b of m.blocks) {
-    const w = b.x1 - b.x0;
-    const d = b.z1 - b.z0;
-    const base: Record<string, string> = { P: night ? '#39452f' : '#64804a', T: '#3a4433', K: night ? '#33363d' : '#4a4a4f', C: '#40403f', G: '#77736a' };
-    g.fillStyle = base[b.lot] ?? (night ? '#565a60' : '#a39c90');
-    g.fillRect(X(b.x0), X(b.z0), w * s, d * s);
-    if (!'PT'.includes(b.lot)) {
-      const t = b.lot === 'K' || b.lot === 'C' ? 2.4 : 0.6;
-      for (let x = 0; x < w; x += t) {
-        for (let z = 0; z < d; z += t) {
-          g.fillStyle = `rgba(${rng.chance(0.5) ? '0,0,0' : '255,240,220'},${rng.range(0, 0.09)})`;
-          g.fillRect(X(b.x0 + x) + 1, X(b.z0 + z) + 1, t * s - 1.5, t * s - 1.5);
-        }
-      }
-    } else {
-      for (let i = 0; i < 500; i++) {
-        g.fillStyle = rng.chance(0.5) ? 'rgba(30,45,20,.25)' : 'rgba(150,175,90,.18)';
-        g.fillRect(X(rng.range(b.x0, b.x1)), X(rng.range(b.z0, b.z1)), 3, 5);
-      }
-      g.strokeStyle = night ? '#6a675f' : '#c4bba6';
-      g.lineWidth = 1.3 * s;
-      g.beginPath();
-      g.moveTo(X(b.x0), X((b.z0 + b.z1) / 2));
-      g.lineTo(X(b.x1), X((b.z0 + b.z1) / 2));
-      g.stroke();
-    }
-    if (b.lot === 'K') for (let i = 0; i < 5; i++) line(b.x0 + 0.85 + i * 2.75, b.z0 + 1.2, b.x0 + 0.85 + i * 2.75, b.z0 + 6.2, 0.1, white);
-    g.strokeStyle = night ? '#74787d' : '#cfc8ba';
-    g.lineWidth = 0.22 * s;
-    g.strokeRect(X(b.x0) + 2, X(b.z0) + 2, w * s - 4, d * s - 4);
-  }
+  // ช่องจอดรถ
+  for (const b of m.blocks) if (b.lot === 'K') for (let i = 0; i < 5; i++) line(b.x0 + 0.85 + i * 2.75, b.z0 + 1.2, b.x0 + 0.85 + i * 2.75, b.z0 + 6.2, 0.1, white);
   // จุดปลอดภัย
   const z = m.safe;
-  g.fillStyle = 'rgba(20,120,95,.5)';
+  g.fillStyle = 'rgba(20,90,72,.42)';
   g.fillRect(X(z.x - z.hw), X(z.z - z.hd), z.hw * 2 * s, z.hd * 2 * s);
   g.strokeStyle = '#ffd21f';
   g.lineWidth = 0.2 * s;
@@ -159,23 +120,20 @@ function paintGround(m: MapData, k: number): THREE.CanvasTexture {
     g.fillStyle = gr;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  g.lineWidth = 1.4;
-  for (let i = 0; i < 130; i++) {
-    g.strokeStyle = `rgba(15,15,18,${rng.range(0.25, 0.6)})`;
-    let x = rng.range(0, GROUND_PX);
-    let y = rng.range(0, GROUND_PX);
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) g.lineTo((x += rng.range(-16, 16)), (y += rng.range(-16, 16)));
-    g.stroke();
-  }
-  for (let i = 0; i < 170; i++) {
-    g.save();
-    g.translate(rng.range(0, GROUND_PX), rng.range(0, GROUND_PX));
-    g.rotate(rng.range(0, 6));
-    g.fillStyle = rng.pick(['rgba(225,222,210,.6)', 'rgba(200,170,120,.5)', 'rgba(90,110,60,.6)', 'rgba(220,90,70,.5)']);
-    g.fillRect(0, 0, rng.range(3, 8), rng.range(3, 7));
-    g.restore();
+  // รอยเบรก
+  for (let i = 0; i < 26; i++) {
+    const x = rng.range(0, GROUND_PX);
+    const y = rng.range(0, GROUND_PX);
+    const a = rng.range(0, 6.28);
+    const l = rng.range(50, 170);
+    g.strokeStyle = `rgba(14,14,15,${rng.range(0.25, 0.55)})`;
+    g.lineWidth = 0.19 * s;
+    for (const o of [-0.72, 0.72]) {
+      g.beginPath();
+      g.moveTo(x - Math.sin(a) * o * s, y + Math.cos(a) * o * s);
+      g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 - Math.sin(a) * (o * s + 14), y + Math.sin(a) * l * 0.5 + Math.cos(a) * (o * s + 14), x + Math.cos(a) * l - Math.sin(a) * o * s, y + Math.sin(a) * l + Math.cos(a) * o * s);
+      g.stroke();
+    }
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -212,82 +170,132 @@ function signAtlas(): THREE.CanvasTexture {
     g.fillText(text, 0, 0);
     g.restore();
   });
+  // แดดเลีย คราบน้ำ สนิมขอบ รูพรุน
+  const rng = new Rng(5);
+  for (let i = 0; i < 900; i++) {
+    const x = rng.range(0, 1024);
+    const y = rng.range(0, 1024);
+    const r = rng.range(3, 34);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    const c = rng.pick(['30,26,20', '30,26,20', '88,52,26', '190,186,170']);
+    gr.addColorStop(0, `rgba(${c},${rng.range(0.08, 0.34)})`);
+    gr.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gr;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 260; i++) {
+    const y = Math.floor(rng.range(0, 4)) * 256 + 18;
+    g.fillStyle = `rgba(34,26,18,${rng.range(0.08, 0.3)})`;
+    g.fillRect(rng.range(0, 1024), y, rng.range(1, 5), rng.range(30, 220));
+  }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
 
-function addBuilding(p: Parts, b: Building, rng: Rng, night: boolean): void {
+/** สะสมแผ่นสี่เหลี่ยมพร้อม uv สี และความสว่างหน้าต่าง */
+class Quads {
+  private readonly p: number[] = [];
+  private readonly n: number[] = [];
+  private readonly u: number[] = [];
+  private readonly c: number[] = [];
+  private readonly l: number[] = [];
+  /** มุมเรียงทวนเข็มเมื่อมองจากด้านหน้า: ล่างซ้าย ล่างขวา บนขวา บนซ้าย */
+  quad(v: readonly (readonly [number, number, number])[], uv: readonly [number, number, number, number], col: THREE.Color, lit = 0): this {
+    const a = v[0]!;
+    const b = v[1]!;
+    const d = v[3]!;
+    const e1 = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
+    const e2 = [d[0]! - a[0]!, d[1]! - a[1]!, d[2]! - a[2]!];
+    const n = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!];
+    const len = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
+    const [u0, v0, u1, v1] = uv;
+    const us = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      this.p.push(...v[i]!);
+      this.n.push(n[0]! / len, n[1]! / len, n[2]! / len);
+      this.u.push(us[i]![0]!, us[i]![1]!);
+      this.c.push(col.r, col.g, col.b);
+      this.l.push(lit);
+    }
+    return this;
+  }
+  /** กล่องปูลายต่อเนื่อง t เมตรต่อแผ่น (เลือกหน้า) */
+  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, t: number, col: THREE.Color, faces = 'tnswe'): this {
+    const f = (v: [number, number, number][], a: number, b: number, w: number, h: number): void => void this.quad(v, [a / t, b / t, (a + w) / t, (b + h) / t], col);
+    if (faces.includes('t')) f([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], x0, -z1, x1 - x0, z1 - z0);
+    if (faces.includes('s')) f([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], x0, y0, x1 - x0, y1 - y0);
+    if (faces.includes('n')) f([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], -x1, y0, x1 - x0, y1 - y0);
+    if (faces.includes('e')) f([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], -z1, y0, z1 - z0, y1 - y0);
+    if (faces.includes('w')) f([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], z0, y0, z1 - z0, y1 - y0);
+    return this;
+  }
+  get empty(): boolean {
+    return !this.p.length;
+  }
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('aLit', new THREE.Float32BufferAttribute(this.l, 1));
+    return g;
+  }
+}
+
+/** ช่องในแผ่นหน้าตึก (3x3) ตามลำดับใน tools/art/street.py */
+const FACADE = { shops: [0, 1, 3, 4, 5], mart: 2, uppers: [6, 7, 8] } as const;
+const cell = (i: number): [number, number, number, number] => {
+  const x = (i % 3) / 3;
+  const y = 1 - (Math.floor(i / 3) + 1) / 3;
+  return [x + 0.0008, y + 0.0008, x + 1 / 3 - 0.0008, y + 1 / 3 - 0.0008];
+};
+
+/** ผิวของตึกหนึ่งมุมเมือง: หน้าร้าน ผนังปูน ผนังอิฐ ดาดฟ้า */
+interface Skin { face: Quads; plaster: Quads; brick: Quads; roof: Quads }
+const newSkin = (): Skin => ({ face: new Quads(), plaster: new Quads(), brick: new Quads(), roof: new Quads() });
+const grey = (v: number): THREE.Color => new THREE.Color(v, v, v);
+
+/** ตำแหน่งของตกแต่งที่วางด้วย InstancedMesh */
+class Scatter {
+  readonly at = new Map<string, { m: THREE.Matrix4; tint: THREE.Color }[]>();
+  put(k: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1, tint: THREE.Color = WHITE): void {
+    const l = this.at.get(k) ?? [];
+    l.push({ m: new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(sx, sy, sz)).setPosition(x, y, z), tint });
+    this.at.set(k, l);
+  }
+}
+const WHITE = new THREE.Color(1, 1, 1);
+
+function addBuilding(s: Skin, d: Scatter, b: Building, rng: Rng, night: boolean): void {
   const { x, z, hw, hd, h } = b;
-  const c = b.color;
-  const south = z + hd;
-  const dark = new THREE.Color(c).multiplyScalar(0.62).getHex();
-  const light = new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25).getHex();
-  p.box(hw * 2 - 0.02, h, hd * 2, x, h / 2, z, c);
-  // ดาดฟ้า ขอบกันตก
-  const roof = [0x8d8274, 0x7b7f82, 0x93705c, 0x6f7d70][b.variant]!;
-  p.box(hw * 2 - 0.3, 0.05, hd * 2 - 0.3, x, h + 0.02, z, roof, { ao: false });
-  for (const e of [-1, 1]) {
-    p.box(hw * 2, 0.36, 0.15, x, h + 0.14, z + e * (hd - 0.075), light, { ao: false });
-    p.box(0.15, 0.36, hd * 2, x + e * (hw - 0.075), h + 0.14, z, light, { ao: false });
-  }
-  // ด้านหน้าหันใต้ (ด้านที่กล้องเห็น)
   const w = hw * 2;
-  const lit = (k: number): number => (night ? (rng.chance(0.3) ? k : 0) : rng.chance(0.18) ? k * 0.4 : 0);
-  if (b.style === 'mart') {
-    const g = night ? 1.1 : 0.45;
-    p.box(w - 0.5, 1.9, 0.06, x, 1.05, south + 0.02, 0xd6f2ea, { glow: g }).box(w, 0.12, 0.14, x, 0.1, south + 0.04, 0x4a4f52);
-    for (let i = 0; i <= 4; i++) p.box(0.07, 1.95, 0.1, x - w / 2 + 0.3 + (i * (w - 0.6)) / 4, 1.05, south + 0.05, 0xe8ecec);
-    p.box(w, 0.16, 0.12, x, 2.1, south + 0.05, 0xff7a1f, { glow: 0.5 }).box(w, 0.1, 0.12, x, 2.24, south + 0.05, 0x1f9d4d, { glow: 0.5 });
-  } else {
-    // ประตูม้วน + หน้าต่างชั้นลอย
-    const shut = rng.pick([0x8a9499, 0x6f8f9c, 0x9c8a6f, 0x5f7f6f]);
-    p.box(w - 0.7, 1.75, 0.05, x, 0.9, south + 0.01, shut);
-    for (let i = 0; i < 9; i++) p.box(w - 0.7, 0.03, 0.05, x, 0.18 + i * 0.19, south + 0.045, 0x59636a, { ao: false });
-    const n = Math.max(2, Math.floor(w / 1.5));
-    for (let i = 0; i < n; i++) {
-      const wx = x - w / 2 + ((i + 0.5) * w) / n;
-      const gl = lit(1.3);
-      p.box(0.82, 0.62, 0.05, wx, h - 0.62, south + 0.02, gl ? 0xffd28a : 0x24303a, { glow: gl }).box(0.96, 0.07, 0.14, wx, h - 0.96, south + 0.06, light);
-      p.box(0.04, 0.62, 0.07, wx, h - 0.62, south + 0.04, 0xd9d9d2);
-      if (rng.chance(0.35)) p.box(0.6, 0.36, 0.3, wx, h - 1.18, south + 0.18, 0xdadedf).cyl(0.13, 0.13, 0.02, wx - 0.1, h - 1.18, south + 0.34, 0x4b5257, { rx: Math.PI / 2, seg: 10 });
-    }
-    // กันสาดผ้าใบ
-    const aw = rng.pick([0xc8202a, 0x1f7d4d, 0x1d4fb8, 0xe08a1f]);
-    const strips = Math.max(4, Math.round(w / 0.55));
-    for (let i = 0; i < strips; i++) p.box(w / strips, 0.04, 0.95, x - w / 2 + ((i + 0.5) * w) / strips, 1.98, south + 0.42, i % 2 ? 0xf2eee2 : aw, { rx: 0.32, ao: false });
+  const tint = new THREE.Color(b.color).lerp(new THREE.Color(0x8c8a84), 0.45);
+  const side = b.variant % 2 ? s.brick : s.plaster;
+  const tile = b.variant % 2 ? 1.84 : 3.6;
+  const kind = b.style === 'mart' ? FACADE.mart : FACADE.shops[(b.sign * 3 + b.variant) % FACADE.shops.length]!;
+  const lit = night ? (rng.chance(0.7) ? rng.range(0.5, 1) * (rng.chance(0.15) ? -1 : 1) : 0) : 0.5;
+  s.face.quad([[x - hw, 0, z + hd], [x + hw, 0, z + hd], [x + hw, h, z + hd], [x - hw, h, z + hd]], cell(kind), grey(1).lerp(tint, 0.35), lit);
+  side.box(x - hw, 0, z - hd, x + hw, h, z + hd, tile, side === s.brick ? grey(0.95) : tint, 'nwe');
+  s.roof.box(x - hw, h - 0.1, z - hd, x + hw, h, z + hd, 4, grey(rng.range(0.8, 1.1)), 't');
+  // ขอบกันตก
+  const top = tint.clone().multiplyScalar(0.85);
+  for (const e of [-1, 1]) {
+    s.plaster.box(x - hw, h - 0.05, z + e * (hd - 0.09) - 0.09, x + hw, h + 0.32, z + e * (hd - 0.09) + 0.09, 3.6, top);
+    s.plaster.box(x + e * (hw - 0.09) - 0.09, h - 0.05, z - hd + 0.18, x + e * (hw - 0.09) + 0.09, h + 0.32, z + hd - 0.18, 3.6, top, 'twe');
   }
-  p.box(0.14, h, 0.14, x - hw + 0.05, h / 2, south + 0.02, dark);
-  // ของบนดาดฟ้า: แท็งก์น้ำสแตนเลส คอมแอร์ จานดาวเทียม ราวตากผ้า
-  const rx = (): number => x + rng.range(-hw + 0.8, hw - 0.8);
-  const rz = (): number => z + rng.range(-hd + 0.7, hd - 0.7);
-  if (rng.chance(0.7)) {
-    const tx = rx();
-    const tz = rz();
-    p.cyl(0.42, 0.42, 0.95, tx, h + 0.75, tz, 0xc3ccd1, { seg: 14, ao: false }).cyl(0.42, 0.1, 0.16, tx, h + 1.3, tz, 0xaab4ba, { seg: 14, ao: false });
-    for (const a of [0.3, 0.6]) p.cyl(0.43, 0.43, 0.03, tx, h + 0.4 + a, tz, 0x8f9aa0, { seg: 14, ao: false });
-    p.box(0.7, 0.25, 0.7, tx, h + 0.15, tz, 0x6a6f72, { ao: false });
-  }
-  for (let i = 0; i < 2; i++) {
-    if (rng.chance(0.6)) {
-      const ax = rx();
-      const az = rz();
-      p.box(0.8, 0.55, 0.4, ax, h + 0.32, az, 0xd5dadb, { ao: false }).cyl(0.2, 0.2, 0.03, ax - 0.12, h + 0.34, az + 0.21, 0x3e464b, { rx: Math.PI / 2, seg: 10 });
-    }
-  }
-  if (rng.chance(0.45)) p.add(new THREE.SphereGeometry(0.42, 12, 6, 0, 6.3, 0, 0.9), rx(), h + 0.75, rz(), rng.pick([0xd8232a, 0xe8e8e2, 0xff8a1f]), { rx: 2.3, ry: 0.4, ao: false });
-  if (rng.chance(0.5) && hw > 1.9) {
-    const lz = rz();
-    p.box(hw * 1.3, 0.03, 0.03, x, h + 1.25, lz, 0x9aa1a5, { ao: false });
-    for (const e of [-1, 1]) p.box(0.05, 1.2, 0.05, x + e * hw * 0.65, h + 0.65, lz, 0x9aa1a5, { ao: false });
-    for (let i = 0; i < 4; i++) p.box(0.36, 0.55, 0.03, x - hw * 0.5 + i * hw * 0.34, h + 0.97, lz, rng.pick([0xffffff, 0xff5fa8, 0x4fa3d8, 0xffd21f, 0x6a4fb8]), { rx: rng.range(-0.2, 0.2), ao: false });
-  }
-  if (rng.chance(0.3)) {
-    const px = rx();
-    const pz = rz();
-    p.box(0.9, 0.34, 0.5, px, h + 0.2, pz, 0x8a4a34, { ao: false });
-    for (let i = 0; i < 3; i++) p.ball(0.2, px - 0.28 + i * 0.28, h + 0.48, pz, 0x4a7a3a, { ao: false });
+  const rx = (): number => x + rng.range(-hw + 0.9, hw - 0.9);
+  const rz = (): number => z + rng.range(-hd + 0.8, hd - 0.8);
+  if (rng.chance(0.7)) d.put('tank', rx(), h, rz(), rng.range(0, 6));
+  for (let i = 0; i < 2; i++) if (rng.chance(0.65)) d.put('ac', rx(), h, rz(), rng.pick([0, 0.1, 1.6, 3.1]));
+  if (rng.chance(0.45)) d.put('dish', rx(), h, rz(), rng.range(-0.6, 0.6));
+  if (rng.chance(0.3)) d.put('trash', rx(), h, rz(), rng.range(0, 6), 0.9);
+  if (b.style !== 'mart') {
+    const c = new THREE.Color(rng.pick([0x8c2a22, 0x2c5a48, 0x2a4468, 0xa06a24, 0x5a5650])).multiplyScalar(1.7);
+    d.put('awning', x, 2.18, z + hd + 0.42, 0, (w - 0.3) / 4, 1, 1, c);
+    if (rng.chance(0.5)) d.put('ac', x + rng.range(-hw + 0.9, hw - 0.9), h - 1.35, z + hd + 0.17, 0, 0.9, 0.9, 0.9);
   }
 }
 
@@ -303,39 +311,34 @@ export class City {
   private wrecks = 0;
   private readonly barrier: THREE.ShaderMaterial;
   private barrierHit = 0;
+  /** เท็กซ์เจอร์ที่ฉากนี้สร้างเอง (ของในคลังกลางใช้ร่วมกัน ห้ามทิ้ง) */
+  private readonly owned: THREE.Texture[] = [];
   private readonly trapMeshes: THREE.Mesh[] = [];
   private readonly alive: boolean[];
 
   constructor(w: World, q: Quality) {
     this.world = w;
     const m = (this.map = w.map);
+    this.quality = q;
     this.alive = w.props.map(() => true);
     const rng = new Rng(m.half * 999);
 
-    // พื้น
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(m.half * 2, m.half * 2), surface(q, { map: paintGround(m, q === 'low' ? 1 : 2), grime: 0.55, wet: m.night, rough: 0.9 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.group.add(ground);
-    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshBasicMaterial({ color: m.night ? 0x05070c : 0x2b2733 }));
-    skirt.rotation.x = -Math.PI / 2;
-    skirt.position.y = -0.06;
-    this.group.add(skirt);
+    const d = new Scatter();
+    this.buildGround(q);
 
     // ตึก แบ่งเป็น 4 ก้อนตามมุมเมืองเพื่อ frustum culling
-    const wall = surface(q, { glow: true, hole: true, grime: 0.5 });
-    const quads = [new Parts(), new Parts(), new Parts(), new Parts()];
+    const quads = [newSkin(), newSkin(), newSkin(), newSkin()];
     const signPos: number[] = [];
     const signUv: number[] = [];
     for (const b of m.buildings) {
       const k = (b.x > 0 ? 1 : 0) + (b.z > 0 ? 2 : 0);
-      addBuilding(quads[k]!, b, rng, m.night);
+      addBuilding(quads[k]!, d, b, rng, m.night);
       // ป้ายเอียงขึ้นรับกล้อง
       const sw = Math.min(b.hw * 2 - 0.3, 4.2);
-      const y0 = b.style === 'mart' ? 2.3 : 2.12;
-      const y1 = y0 + 0.86;
-      const z0 = b.z + b.hd + 0.56;
-      const z1 = b.z + b.hd + 0.16;
+      const y0 = b.style === 'mart' ? 2.3 : 2.36;
+      const y1 = y0 + 0.8;
+      const z0 = b.z + b.hd + 0.3;
+      const z1 = b.z + b.hd + 0.14;
       const u = (b.sign % 4) / 4;
       const v = 1 - Math.floor(b.sign / 4) / 4;
       const quad: [number, number, number, number, number][] = [
@@ -346,24 +349,34 @@ export class City {
         signPos.push(c[0], c[1], c[2]);
         signUv.push(c[3], c[4]);
       }
-      quads[k]!.box(sw + 0.1, 0.06, 0.06, b.x, y0, z0 - 0.03, 0x2a2c2e, { ao: false });
+      // กล่องป้าย
+      const dk = grey(0.28);
+      quads[k]!.plaster.quad([[b.x - sw / 2, y1, z1], [b.x + sw / 2, y1, z1], [b.x + sw / 2, y1, b.z + b.hd], [b.x - sw / 2, y1, b.z + b.hd]], [0, 0, 1, 0.1], dk)
+        .quad([[b.x + sw / 2, y0, z0], [b.x + sw / 2, y0, b.z + b.hd], [b.x + sw / 2, y1, b.z + b.hd], [b.x + sw / 2, y1, z1]], [0, 0, 0.1, 0.2], dk)
+        .quad([[b.x - sw / 2, y0, b.z + b.hd], [b.x - sw / 2, y0, z0], [b.x - sw / 2, y1, z1], [b.x - sw / 2, y1, b.z + b.hd]], [0, 0, 0.1, 0.2], dk);
     }
-    this.addPerimeter(quads, rng);
-    for (const p of quads) {
-      const mesh = new THREE.Mesh(p.build(), wall);
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.group.add(mesh);
+    this.addPerimeter(quads, d, rng);
+    this.addStreetLife(d, rng);
+    const faceMat = wallMat(q, lib.t('facade'), lib.t('facade_n'), lib.t('facade_e'));
+    const mats = { face: faceMat, plaster: wallMat(q, lib.t('plaster'), lib.t('plaster_n')), brick: wallMat(q, lib.t('brick'), lib.t('brick_n')), roof: wallMat(q, lib.t('roof'), lib.t('roof_n')) };
+    for (const sk of quads) {
+      for (const k of ['face', 'plaster', 'brick', 'roof'] as const) {
+        if (sk[k].empty) continue;
+        const mesh = new THREE.Mesh(sk[k].build(), mats[k]);
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(signPos, 3));
     sg.setAttribute('uv', new THREE.Float32BufferAttribute(signUv, 2));
     sg.computeVertexNormals();
     const atlas = signAtlas();
-    const signMat = new THREE.MeshLambertMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: m.night ? 0.5 : 0.25, side: THREE.DoubleSide });
+    this.owned.push(atlas);
+    const signMat = new THREE.MeshLambertMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: m.night ? 0.3 : 0.1, side: THREE.DoubleSide });
     this.group.add(new THREE.Mesh(sg, signMat));
 
     // ของในฉาก
-    const propMat = surface(q, { glow: true, hole: true, grime: 0.35 });
     const byKind = new Map<PropKind, number[]>();
     m.props.forEach((p, i) => {
       const l = byKind.get(p.kind) ?? [];
@@ -383,29 +396,31 @@ export class City {
         }
         continue;
       }
-      const im = new THREE.InstancedMesh(propGeometry(kind), propMat, ids.length);
+      const im = this.instances(kind, ids.length);
       ids.forEach((i, n) => {
         const s = m.props[i]!;
         mat.makeRotationY((s.rot ? Math.PI / 2 : 0) + s.yaw).setPosition(s.x, 0, s.z);
         im.setMatrixAt(n, mat);
+        if (kind === 'sedan') setTint(im, n, new THREE.Color(SEDANS[i % SEDANS.length]!), 1);
       });
-      im.castShadow = im.receiveShadow = true;
-      im.frustumCulled = false;
-      this.group.add(im);
       this.batches.push({ mesh: im, ids });
     }
-    this.wreck = new THREE.InstancedMesh(wreckGeometry(), propMat, 40);
+    for (const [k, l] of d.at) {
+      const im = this.instances(k, l.length);
+      l.forEach((e, n) => {
+        im.setMatrixAt(n, e.m);
+        setTint(im, n, e.tint, 1);
+      });
+    }
+    this.wreck = this.instances('wreck', 40);
     this.wreck.count = 0;
-    this.wreck.frustumCulled = false;
-    this.wreck.receiveShadow = true;
-    this.group.add(this.wreck);
 
     // ลำแสงไฟถนนตอนกลางคืน
     if (m.night) {
-      const cone = new THREE.CylinderGeometry(0.2, 2.5, 4, 20, 1, true);
+      const cone = new THREE.CylinderGeometry(0.16, 2.7, 4.1, 24, 1, true);
       for (const l of m.lights) {
         if (l.y < 3.5) continue;
-        const c = new THREE.Mesh(cone, beamMaterial(l.color, 0.1));
+        const c = new THREE.Mesh(cone, beamMaterial(l.color, 0.16));
         c.position.set(l.x, l.y - 2, l.z);
         c.renderOrder = 6;
         this.group.add(c);
@@ -433,14 +448,6 @@ export class City {
       f.renderOrder = 7;
       this.group.add(f);
     }
-    const posts = new Parts();
-    for (const ex of [-1, 0, 1]) for (const ez of [-1, 1]) {
-      posts.box(0.16, 1.3, 0.16, s.x + ex * s.hw, 0.65, s.z + ez * s.hd, 0xffd21f).box(0.2, 0.1, 0.2, s.x + ex * s.hw, 1.34, s.z + ez * s.hd, 0x38f0b8, { glow: 2.5 });
-    }
-    const pm = new THREE.Mesh(posts.build(), propMat);
-    pm.castShadow = true;
-    this.group.add(pm);
-
     // ตะแกรงไฟฟ้า
     const zap = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: this.barrier.uniforms.uT! },
@@ -462,43 +469,156 @@ export class City {
     }
   }
 
-  /** ขอบเมือง: กำแพงคอนกรีต แผงกั้น และแนวตึกไกล ๆ */
-  private addPerimeter(q: Parts[], rng: Rng): void {
+  private readonly mats = new Map<ItemSet, THREE.Material>();
+  private readonly quality: Quality;
+  private instances(kind: string, n: number): THREE.InstancedMesh {
+    const it = lib.item(kind);
+    let mat = this.mats.get(it.set);
+    if (!mat) this.mats.set(it.set, (mat = solid(this.quality, it.set, { hole: true, wet: true })));
+    const g = it.geo.clone();
+    const im = new THREE.InstancedMesh(g, mat, n);
+    g.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).fill(1), 4));
+    im.castShadow = im.receiveShadow = true;
+    im.frustumCulled = false;
+    this.group.add(im);
+    return im;
+  }
+
+  /** พื้นถนน บล็อกทางเท้า/ลาน และขอบทาง */
+  private buildGround(q: Quality): void {
+    const m = this.map;
+    const paint = paintGround(m, q === 'low' ? 1 : 2);
+    this.owned.push(paint);
+    const wet = m.night ? 1 : 0.35;
+    const mk = (n: string, w: number): THREE.Material => groundMat(q, lib.t(n), lib.t(`${n}_n`), paint, m.half, w);
+    const add = (g: THREE.BufferGeometry, mt: THREE.Material): void => {
+      const me = new THREE.Mesh(g, mt);
+      me.receiveShadow = true;
+      this.group.add(me);
+      this.grounds.push(me);
+    };
+    const flat = (x0: number, z0: number, x1: number, z1: number, y: number, t: number, o: Quads): Quads => o.quad([[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], [x0 / t, -z1 / t, x1 / t, -z0 / t], WHITE);
+    const h = m.half;
+    add(flat(-h - 9, -h - 9, h + 9, h + 9, 0, 4, new Quads()).build(), mk('asphalt', wet));
+    const by: Record<string, { q: Quads; t: number }> = { paver: { q: new Quads(), t: 2.4 }, concrete: { q: new Quads(), t: 4 }, dirt: { q: new Quads(), t: 4 } };
+    const curb = new Quads();
+    for (const b of m.blocks) {
+      const k = 'PT'.includes(b.lot) ? 'dirt' : 'KCGQ'.includes(b.lot) ? 'concrete' : 'paver';
+      flat(b.x0, b.z0, b.x1, b.z1, 0.012, by[k]!.t, by[k]!.q);
+      const c = grey(0.8);
+      for (const e of [b.z0, b.z1]) curb.box(b.x0 - 0.1, 0, e - 0.1, b.x1 + 0.1, 0.075, e + 0.1, 3.6, c);
+      for (const e of [b.x0, b.x1]) curb.box(e - 0.1, 0, b.z0 + 0.1, e + 0.1, 0.075, b.z1 - 0.1, 3.6, c, 'twe');
+    }
+    for (const [k, v] of Object.entries(by)) if (!v.q.empty) add(v.q.build(), mk(k, wet * 0.55));
+    const cm = new THREE.Mesh(curb.build(), wallMat(q, lib.t('plaster'), lib.t('plaster_n')));
+    cm.receiveShadow = true;
+    this.group.add(cm);
+    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: m.night ? 0x05070a : 0x2b2624 }));
+    skirt.rotation.x = -Math.PI / 2;
+    skirt.position.y = -0.06;
+    this.group.add(skirt);
+  }
+  /** พื้นทั้งหมด ไม่ต้องวาดในเงาสะท้อน */
+  readonly grounds: THREE.Object3D[] = [];
+  /** จุดที่มีไฟลุก (ถังไฟ) ให้ view ใส่เปลวไฟ */
+  readonly fires: { x: number; z: number }[] = [];
+
+  /** ของเล็ก ๆ ริมทางที่ไม่มีผลกับการเดิน: ถุงขยะ กรวย หัวดับเพลิง ลวดหนาม ถังไฟ ป้อมจุดปลอดภัย */
+  private addStreetLife(d: Scatter, rng: Rng): void {
+    const m = this.map;
+    const busy = (x: number, z: number, r: number): boolean =>
+      m.buildings.some((b) => Math.abs(x - b.x) < b.hw + r && Math.abs(z - b.z) < b.hd + r)
+      || m.props.some((p) => Math.hypot(p.x - x, p.z - z) < (PROPS[p.kind].r || Math.hypot(PROPS[p.kind].hw, PROPS[p.kind].hd)) + r)
+      || (Math.abs(x - m.safe.x) < m.safe.hw + r + 0.3 && Math.abs(z - m.safe.z) < m.safe.hd + r + 0.3);
+    for (const b of m.blocks) {
+      if (b.lot === 'S') continue;
+      for (let i = 0; i < 9; i++) {
+        // ตามขอบทางเท้า ชิดตึก
+        const onX = rng.chance(0.5);
+        const e = rng.chance(0.5);
+        const x = onX ? rng.range(b.x0 + 0.6, b.x1 - 0.6) : e ? b.x0 + 0.5 : b.x1 - 0.5;
+        const z = onX ? (e ? b.z0 + 0.5 : b.z1 - 0.5) : rng.range(b.z0 + 0.6, b.z1 - 0.6);
+        const k = rng.pick(['trash', 'trash', 'trash', 'trash', 'cone', 'hydrant']);
+        const r = k === 'trash' ? 0.25 : 0.15;
+        if (busy(x, z, r)) continue;
+        d.put(k, x, 0, z, rng.range(0, 6.28), k === 'trash' ? rng.range(0.8, 1.15) : 1, 1, 1);
+      }
+    }
+    // กรวยรอบฝาท่อบางจุด
+    for (const s of m.spawns) {
+      if (Math.abs(s.x) > m.half - 3 || Math.abs(s.z) > m.half - 3 || !rng.chance(0.5)) continue;
+      for (const a of [0.4, 2.3, 4.4]) d.put('cone', s.x + Math.sin(a) * 1.3, 0, s.z + Math.cos(a) * 1.3, a);
+    }
+    // ถังไฟผิงริมสี่แยก
+    for (const l of m.lights) {
+      if (l.y < 3.5 || this.fires.length >= (m.night ? 9 : 5) || !rng.chance(0.42)) continue;
+      const x = l.x - 1.9;
+      const z = l.z - 1.75;
+      if (busy(x, z, 0.35)) continue;
+      d.put('firedrum', x, 0, z, rng.range(0, 6));
+      this.fires.push({ x, z });
+    }
+    // ป้อมและกระสอบทรายมุมจุดปลอดภัย
+    const s = m.safe;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        d.put('bags', s.x + sx * (s.hw - 0.75), 0, s.z + sz * (s.hd + 0.15), 0, 0.8);
+        d.put('bags', s.x + sx * (s.hw + 0.15), 0, s.z + sz * (s.hd - 0.95), Math.PI / 2, 0.8);
+      }
+      d.put('flood', s.x + sx * (s.hw + 0.3), 0, s.z - s.hd - 0.3, -sx * 0.7, 1, 0.9);
+    }
+    d.put('booth', s.x - s.hw - 1.4, 0, s.z + s.hd - 0.9, 0.0);
+  }
+
+  /** ขอบเมือง: กำแพงคอนกรีตลวดหนาม และแนวตึกสูงเป็นฉากหลัง */
+  private addPerimeter(q: Skin[], d: Scatter, rng: Rng): void {
     const m = this.map;
     const h = m.half;
-    const put = (x: number, z: number): Parts => q[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)]!;
-    for (let a = -h; a < h; a += 3) {
+    const put = (x: number, z: number): Skin => q[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)]!;
+    for (let a = -h; a < h - 1; a += 2.62) {
       for (const e of [-1, 1]) {
-        put(a, e * h).box(2.9, 1.5, 0.4, a + 1.5, 0.75, e * (h + 0.1), 0x8f8b82).box(2.9, 0.22, 0.44, a + 1.5, 1.2, e * (h + 0.1), rng.chance(0.5) ? 0xffd21f : 0xd8232a, { ao: false });
-        put(e * h, a).box(0.4, 1.5, 2.9, e * (h + 0.1), 0.75, a + 1.5, 0x8f8b82).box(0.44, 0.22, 2.9, e * (h + 0.1), 1.2, a + 1.5, rng.chance(0.5) ? 0xffd21f : 0xd8232a, { ao: false });
+        const k = rng.chance(0.6) ? 'razor' : 'jersey';
+        d.put(k, a + 1.3, 0, e * (h + 0.1), 0, 1, 1.35);
+        d.put(k, e * (h + 0.1), 0, a + 1.3, Math.PI / 2, 1, 1.35);
       }
     }
-    // ตึกสูงด้านเหนือและสองข้าง เป็นฉากหลัง
-    const tower = (x: number, z: number, w: number, d: number, ht: number): void => {
+    const tower = (x: number, z: number, w: number, dp: number, floors: number, face: 's' | 'e' | 'w'): void => {
       const p = put(x, z);
-      const c = rng.pick(m.night ? [0x3a3f4a, 0x444049, 0x36424a] : [0xa58f86, 0x8f95a3, 0xb09c84]);
-      p.box(w, ht, d, x, ht / 2, z, c);
-      for (let y = 1.4; y < ht - 0.5; y += 1.3) {
-        for (let u = -w / 2 + 0.7; u < w / 2 - 0.3; u += 1.2) {
-          const on = rng.chance(m.night ? 0.22 : 0.1);
-          p.box(0.66, 0.7, 0.05, x + u, y, z + d / 2 + 0.02, on ? 0xffc879 : 0x232a33, { glow: on ? 1.1 : 0, ao: false });
+      const c = new THREE.Color(rng.pick([0x8a8278, 0x74808a, 0x96806c, 0x7c8a80])).multiplyScalar(m.night ? 0.8 : 1);
+      const H = 3.6;
+      const ht = floors * H;
+      const len = face === 's' ? w : dp;
+      const bays = Math.max(1, Math.round(len / 4.5));
+      for (let f = 0; f < floors; f++) {
+        const up = FACADE.uppers[rng.int(0, 2)]!;
+        for (let i = 0; i < bays; i++) {
+          const u0 = -len / 2 + (i * len) / bays;
+          const u1 = u0 + len / bays;
+          const lit = m.night ? (rng.chance(0.4) ? rng.range(0.3, 0.9) : 0) : rng.chance(0.3) ? 0.5 : 0;
+          const uv = cell(f === 0 ? FACADE.shops[rng.int(0, 4)]! : up);
+          const y0 = f * H;
+          const y1 = y0 + H;
+          if (face === 's') p.face.quad([[x + u0, y0, z + dp / 2], [x + u1, y0, z + dp / 2], [x + u1, y1, z + dp / 2], [x + u0, y1, z + dp / 2]], uv, c, lit);
+          else if (face === 'e') p.face.quad([[x + w / 2, y0, z - u0], [x + w / 2, y0, z - u1], [x + w / 2, y1, z - u1], [x + w / 2, y1, z - u0]], uv, c, lit);
+          else p.face.quad([[x - w / 2, y0, z + u0], [x - w / 2, y0, z + u1], [x - w / 2, y1, z + u1], [x - w / 2, y1, z + u0]], uv, c, lit);
         }
       }
-      p.box(w * 0.4, 0.8, d * 0.4, x, ht + 0.4, z, c, { ao: false });
+      (rng.chance(0.5) ? p.brick : p.plaster).box(x - w / 2, 0, z - dp / 2, x + w / 2, ht, z + dp / 2, 3.6, c, 'nswe'.replace(face, ''));
+      p.roof.box(x - w / 2, ht - 0.1, z - dp / 2, x + w / 2, ht, z + dp / 2, 4, WHITE, 't');
+      d.put('tank', x + rng.range(-1, 1), ht, z, 0, 1.3, 1.3, 1.3);
     };
     for (let x = -h - 6; x < h + 8; ) {
-      const w = rng.range(5, 8);
-      tower(x + w / 2, -h - 4.2, w - 0.3, 6, rng.range(6, 15));
+      const w = rng.range(6, 10);
+      tower(x + w / 2, -h - 4.6, w - 0.2, 6, rng.int(2, 4), 's');
       x += w;
     }
-    for (const e of [-1, 1]) {
+    for (const e of [-1, 1] as const) {
       for (let z = -h; z < h + 2; ) {
-        const d = rng.range(5, 8);
-        tower(e * (h + 4), z + d / 2, 6, d - 0.3, rng.range(4, 8));
-        z += d;
+        const dp = rng.range(6, 10);
+        tower(e * (h + 4.6), z + dp / 2, 6, dp - 0.2, rng.int(1, 2), e < 0 ? 'e' : 'w');
+        z += dp;
       }
     }
-    for (let x = -h; x < h; x += 7) put(x, h).box(6.6, 1.4, 4, x + 3.3, 0.7, h + 3.4, m.night ? 0x343943 : 0x8f8379);
   }
 
   hitBarrier(): void {
@@ -545,16 +665,20 @@ export class City {
   }
 
   dispose(): void {
+    for (const t of this.owned) t.dispose();
     this.group.traverse((o) => {
       const me = o as THREE.Mesh;
       if (!me.isMesh) return;
       me.geometry.dispose();
       for (const mt of Array.isArray(me.material) ? me.material : [me.material]) {
         const mm = mt as THREE.MeshStandardMaterial;
-        mm.map?.dispose();
         mm.dispose();
       }
     });
   }
 }
 const tmpM = new THREE.Matrix4();
+const SEDANS = [0xd8d8d4, 0x6a7078, 0x2c3a4e, 0x7c2a26, 0x3a3d3c, 0xa8a294, 0x2f4a40];
+function setTint(im: THREE.InstancedMesh, i: number, c: THREE.Color, clean: number): void {
+  (im.geometry.attributes.aTint as THREE.InstancedBufferAttribute).setXYZW(i, c.r, c.g, c.b, clean);
+}

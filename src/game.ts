@@ -21,7 +21,7 @@ import { Shop } from './ui/shop.ts';
 
 const MAX_DT = 0.05;
 
-function pickQuality(): Quality {
+export function pickQuality(): Quality {
   if (settings.quality !== 'auto') return settings.quality;
   if (matchMedia('(pointer: coarse)').matches) return (navigator.hardwareConcurrency ?? 4) >= 8 ? 'medium' : 'low';
   return (navigator.hardwareConcurrency ?? 4) >= 6 ? 'high' : 'medium';
@@ -82,6 +82,8 @@ export class Game {
     });
   }
 
+  private hudMute: () => boolean = () => true;
+
   private playerName(): string {
     const n = settings.name.trim();
     return n || `ผู้รอดชีวิต ${Math.floor(Math.random() * 90 + 10)}`;
@@ -113,6 +115,8 @@ export class Game {
 
     const unlock = (): void => this.audio.unlock();
     addEventListener('pointerdown', unlock);
+    addEventListener('pointerup', unlock);
+    addEventListener('click', unlock);
     addEventListener('touchend', unlock);
     addEventListener('keydown', unlock);
     addEventListener('resize', () => {
@@ -130,6 +134,13 @@ export class Game {
         this.audio.unlock();
       }
     });
+    this.hudMute = (): boolean => {
+      settings.master = settings.master > 0 ? 0 : 0.8;
+      saveSettings();
+      this.audio.unlock();
+      this.audio.setVolume(settings.master, settings.music);
+      return settings.master > 0;
+    };
     this.input.onDevice = () => this.applyDevice();
     this.input.onKey = (c) => this.key(c);
     this.applyDevice();
@@ -148,6 +159,10 @@ export class Game {
       return true;
     }
     if (this.menuOpen) return false;
+    if (code === 'KeyM') {
+      this.hud?.setSound(this.hudMute());
+      return true;
+    }
     if (code === 'KeyE') {
       if (this.shop?.open) {
         this.shop.close();
@@ -217,6 +232,8 @@ export class Game {
     this.hud = hud;
     this.shop = new Shop(w);
     hud.onPause = () => this.openMenu();
+    hud.onMute = () => this.hudMute();
+    hud.setSound(settings.master > 0);
     hud.onShop = () => this.openShop();
     hud.onSkip = () => w.request({ k: 'skip' });
     hud.onPing = (x, z) => this.ping(x, z);
@@ -234,7 +251,7 @@ export class Game {
     else if (!settings.seenHelp) {
       settings.seenHelp = true;
       saveSettings();
-      hud.say('ยิงให้รอดครบทุกเวฟ', this.input.isTouch ? 'นิ้วซ้ายเดิน กดปุ่มยิงค้าง เกมเล็งให้เอง' : 'WASD เดิน เมาส์เล็งยิง คลิกขวาฟัน R รีโหลด', 'info');
+      hud.say('ยิงให้รอดครบทุกเวฟ', this.input.isTouch ? 'นิ้วซ้ายเดิน กดปุ่มยิงค้าง เกมเล็งให้เอง' : 'WASD เดิน เมาส์เล็งยิง Space พุ่งหลบ R รีโหลด', 'info');
     }
   }
 
@@ -249,7 +266,7 @@ export class Game {
   private showDemo(): void {
     this.clearWorld();
     this.demo = true;
-    const info: StartInfo = { mode: 'endless', map: this.session.lobby.map };
+    const info: StartInfo = { mode: 'endless', map: this.session.lobby.map, diff: 'normal' };
     const w = new World(info, 1, '', true);
     w.phase.wave = 6;
     w.request({ k: 'skip' });
@@ -370,7 +387,8 @@ export class Game {
       left -= dt;
       w.step(dt);
       const c = w.hero.cmd;
-      c.melee = c.reload = c.nade = c.adren = false;
+      c.melee = c.reload = c.nade = c.adren = c.dash = c.turret = false;
+      c.perk = -1;
       c.slot = null;
       c.cycle = 0;
     }
@@ -398,8 +416,8 @@ export class Game {
       if (innerWidth > 900) px = -4.5;
       else pz = 2;
     } else if (!this.input.isTouch && !this.input.blocked) {
-      px = clamp((this.input.mouse.x / innerWidth) * 2 - 1, -1, 1) * 2.6;
-      pz = clamp((this.input.mouse.y / innerHeight) * 2 - 1, -1, 1) * 2;
+      px = clamp((this.input.mouse.x / innerWidth) * 2 - 1, -1, 1) * 3.2;
+      pz = clamp((this.input.mouse.y / innerHeight) * 2 - 1, -1, 1) * 2.4;
     } else if (this.input.isTouch) {
       px = Math.sin(me.aim) * 1.4;
       pz = Math.cos(me.aim) * 1.4;

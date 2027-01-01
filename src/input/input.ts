@@ -87,8 +87,9 @@ export class Input {
     const t = this.tapped;
     c.slot = null;
     c.cycle = 0;
+    c.perk = -1;
     if (this.blocked) {
-      Object.assign(c, { mx: 0, mz: 0, fire: false, melee: false, reload: false, nade: false, adren: false, interact: false });
+      Object.assign(c, { mx: 0, mz: 0, fire: false, melee: false, reload: false, nade: false, adren: false, interact: false, dash: false, turret: false, perk: -1 });
       this.endFrame();
       return;
     }
@@ -114,6 +115,8 @@ export class Input {
       c.nade = s.taken('nade');
       c.adren = s.taken('adren');
       c.interact = s.held('use');
+      c.dash = s.taken('dash');
+      c.turret = s.taken('turret');
       c.cycle = s.taken('swap') ? 1 : 0;
     } else {
       c.mx = ax;
@@ -121,7 +124,9 @@ export class Input {
       c.aim = Math.atan2(aimAt.dx, aimAt.dz);
       c.reach = Math.hypot(aimAt.dx, aimAt.dz);
       c.assist = 'none';
-      c.fire = this.lmb || k.has('Space');
+      c.fire = this.lmb;
+      c.dash = t.has('Space') || t.has('ShiftLeft') || t.has('ShiftRight');
+      c.turret = t.has('KeyX');
       c.melee = this.rmb || t.has('KeyF') || t.has('KeyV');
       c.reload = t.has('KeyR');
       c.nade = t.has('KeyG');
@@ -130,6 +135,9 @@ export class Input {
       c.cycle = Math.sign(this.wheel);
     }
     const slots: [string, Slot][] = [['Digit1', 'primary'], ['Digit2', 'secondary'], ['Digit3', 'melee']];
+    ['Digit4', 'Digit5', 'Digit6'].forEach((code, i) => {
+      if (t.has(code)) c.perk = i;
+    });
     for (const [code, s] of slots) if (t.has(code)) c.slot = s;
     this.endFrame();
   }

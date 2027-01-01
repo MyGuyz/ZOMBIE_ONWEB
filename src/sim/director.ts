@@ -1,8 +1,10 @@
 import {
   BOSS_EVERY, ENDLESS_BOSS_EVERY, ENDLESS_LEVEL_TIME, FIRST_PREP, PREP_TIME, WAVES_TO_WIN, composition, spawnGap, waveSize,
 } from '../config/balance.ts';
+import { ELITE, MISSION } from '../config/extras.ts';
 import type { ZombieKind } from '../config/zombies.ts';
 import { weightedPick } from '../core/math.ts';
+import { Missions } from './missions.ts';
 import type { World } from './world.ts';
 
 /** ผู้กำกับเกม: เวฟ การเกิดซอมบี้ บอส และ micro-event (ทำงานเฉพาะ authority) */
@@ -15,9 +17,12 @@ export class Director {
   private goldT = 0;
   private siren: { left: number; x: number; z: number; t: number } | null = null;
   private bossQueue = 0;
+  private trickle = 0;
+  readonly missions: Missions;
 
   constructor(w: World) {
     this.w = w;
+    this.missions = new Missions(w);
     const endless = w.mode === 'endless';
     w.phase = { name: 'prep', wave: 1, t: FIRST_PREP, left: 0, total: 0, boss: false, time: 0, bonusT: 0 };
     if (endless) w.phase.t = 6;
@@ -60,6 +65,16 @@ export class Director {
 
     this.spawnLoop(dt);
     this.microEvents(dt);
+    this.missions.step(dt);
+    // เวฟหมดแล้วแต่ภารกิจยังไม่จบ: ปล่อยมาเรื่อย ๆ ไม่ให้ว่าง
+    if (this.missions.busy && ph.left <= 0 && w.mode === 'wave' && w.aliveCount() < 8 + ph.wave) {
+      this.trickle -= dt;
+      if (this.trickle <= 0) {
+        this.trickle = MISSION.trickle;
+        ph.left++;
+        ph.total++;
+      }
+    }
 
     if (w.mode === 'endless') {
       if (ph.t <= 0) {
@@ -67,9 +82,10 @@ export class Director {
         ph.t = ENDLESS_LEVEL_TIME;
         ph.boss = ph.wave % ENDLESS_BOSS_EVERY === 0;
         if (ph.boss) this.bossQueue = ph.wave >= 15 ? 2 : 1;
+        else if (ph.wave % 2 === 0 && !this.missions.busy) this.missions.arm();
         this.push();
       }
-    } else if (ph.left <= 0 && !this.siren && this.bossQueue === 0 && !w.zombies.some((z) => z.active && z.kind !== 'golden')) {
+    } else if (ph.left <= 0 && !this.siren && !this.missions.busy && this.bossQueue === 0 && !w.zombies.some((z) => z.active && z.kind !== 'golden')) {
       this.clearWave();
       return;
     }
@@ -87,20 +103,32 @@ export class Director {
       ph.boss = false;
     } else {
       ph.t = 0;
-      ph.total = ph.left = waveSize(ph.wave, w.playerCount);
+      ph.total = ph.left = Math.round(waveSize(ph.wave, w.playerCount) * w.diff.count);
       ph.boss = ph.wave % BOSS_EVERY === 0;
       if (ph.boss) {
         ph.left = ph.total = Math.round(ph.total * 0.7);
         this.bossQueue = ph.wave >= WAVES_TO_WIN ? 2 : 1;
       }
     }
+    if (w.mode === 'wave' && ph.wave >= MISSION.from && !ph.boss) this.missions.arm();
     this.eventT = w.rng.range(14, 26);
     this.push();
+  }
+
+  /** ภารกิจล้มเหลว: ฝูงเสริมพร้อมหัวโจก */
+  reinforce(n: number): void {
+    const s = this.pickSpawn();
+    this.w.spawnZombie('brute', s.x, s.z, this.w.rng.int(1, 3));
+    if (this.w.mode === 'wave') {
+      this.w.phase.left += n;
+      this.w.phase.total += n;
+    }
   }
 
   private clearWave(): void {
     const w = this.w;
     const ph = w.phase;
+    this.missions.cancel();
     if (ph.wave >= WAVES_TO_WIN) {
       this.push();
       w.emit({ k: 'over', win: true });
@@ -185,7 +213,8 @@ export class Director {
       const kind = weightedPick(composition(ph.wave), w.rng.next());
       const p = { x: s.x + w.rng.range(-1, 1) * (i ? 1.6 : 0), z: s.z + w.rng.range(-1, 1) * (i ? 1.6 : 0) };
       w.col.resolve(p, 0.6);
-      if (w.spawnZombie(kind, p.x, p.z) && !endless) ph.left--;
+      const el = ph.wave >= ELITE.from && w.rng.chance(Math.min(ELITE.max, ELITE.chance + ELITE.perWave * ph.wave) * (w.diff.score > 1 ? 1.7 : 1)) ? w.rng.int(1, 3) : 0;
+      if (w.spawnZombie(kind, p.x, p.z, el) && !endless) ph.left--;
     }
     if (pack > 2) this.gap += 0.8;
   }

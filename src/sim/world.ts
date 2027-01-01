@@ -2,6 +2,7 @@ import {
   ALIVE_CAP, BARREL, CAR, COMBO, DROP_CHANCE, DROP_TABLE, MAX_ZOMBIES, NADE, PICKUP_TTL, PLAYER, TRAP, ZONE,
   dmgScale, hpScale, bossHpScale, speedScale, type PickupKind,
 } from '../config/balance.ts';
+import { BURN, DIFFS, ELITE, PERK, TURRET } from '../config/extras.ts';
 import { getMap, type MapData } from '../config/maps.ts';
 import { PROPS } from '../config/props.ts';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../config/weapons.ts';
@@ -13,8 +14,8 @@ import { FlowField } from './flowfield.ts';
 import { Hero } from './hero.ts';
 import { SpatialHash } from './spatial.ts';
 import {
-  KF, ZS, type Bullet, type Ev, type FullState, type Fx, type Mode, type Nade, type Phase, type Pickup, type Player,
-  type PropState, type Puddle, type Rq, type Spit, type StartInfo, type Tele, type TrapState, type Zombie,
+  KF, ZS, type Bullet, type Ev, type FullState, type Fx, type Mission, type Mode, type Nade, type Phase, type Pickup, type Player,
+  type PropState, type Puddle, type Rq, type Spit, type StartInfo, type Tele, type TrapState, type Turret, type Zombie,
 } from './types.ts';
 import { stepZombies } from './zombieAi.ts';
 
@@ -24,7 +25,7 @@ export function makePlayer(id: number, name: string): Player {
   return {
     id, name, x: 0, z: 0, vx: 0, vz: 0, aim: 0, hp: PLAYER.hp, maxHp: PLAYER.hp, armor: 0, weapon: 'm1911',
     state: 'up', adren: false, reloading: false, selfRev: false, coins: 0, score: 0, kills: 0, downs: 0,
-    shotT: 9, swingT: 9, hurtT: 9, phase: 0, nx: 0, nz: 0, na: 0,
+    shotT: 9, swingT: 9, hurtT: 9, dashT: 9, carry: false, phase: 0, nx: 0, nz: 0, na: 0,
   };
 }
 
@@ -35,6 +36,8 @@ export function makePlayer(id: number, name: string): Player {
  */
 export class World {
   readonly mode: Mode;
+  readonly diff: (typeof DIFFS)[StartInfo['diff']];
+  readonly info: StartInfo;
   readonly map: MapData;
   readonly col: CollisionWorld;
   readonly flow: FlowField;
@@ -59,6 +62,8 @@ export class World {
   puddles: Puddle[] = [];
   nades: Nade[] = [];
   teles: Tele[] = [];
+  readonly turrets = new Map<number, Turret>();
+  mission: Mission | null = null;
   readonly zone = { hp: ZONE.hp, max: ZONE.hp, up: true, calm: 99 };
   lure = { x: 0, z: 0, t: 0 };
   goldGoal = { x: 0, z: 0 };
@@ -83,6 +88,8 @@ export class World {
 
   constructor(info: StartInfo, me: number, name: string, authority: boolean) {
     this.mode = info.mode;
+    this.info = info;
+    this.diff = DIFFS[info.diff] ?? DIFFS.normal;
     this.map = getMap(info.map);
     this.me = me;
     this.authority = authority;
@@ -108,13 +115,13 @@ export class World {
       this.zombies.push({
         slot: i, gen: 0, active: false, kind: 'walker', def: ZOMBIES.walker, x: 0, z: 0, a: 0, kx: 0, kz: 0, hp: 0, maxHp: 1,
         state: ZS.chase, t: 0, cd: 0, cd2: 0, flash: 0, phase: 0, moving: 0, speed: 1, target: 0, think: 0, los: false,
-        atZone: false, seed: 0, nx: 0, nz: 0, na: 0, ghost: 0, shock: 0, move: 0, stuck: 0, ax: 0, az: 0, still: 0,
+        atZone: false, seed: 0, nx: 0, nz: 0, na: 0, ghost: 0, shock: 0, move: 0, burn: 0, burnBy: 0, elite: 0, stuck: 0, ax: 0, az: 0, still: 0,
       });
     }
     for (let i = 0; i < BULLETS; i++) {
       this.bullets.push({
         on: false, x: 0, z: 0, px: 0, pz: 0, dx: 0, dz: 0, v: 0, left: 0, dmg: 0, pierce: 0, knock: 0, owner: 0,
-        mine: false, w: 'mp5', blast: 0, last: -1, n: 0,
+        mine: false, w: 'mp5', blast: 0, burn: false, last: -1, n: 0,
       });
     }
     const p = makePlayer(me, name);
@@ -172,6 +179,30 @@ export class World {
       case 'swing':
         if (pl) pl.swingT = 0;
         break;
+      case 'dash':
+        if (pl) pl.dashT = 0;
+        break;
+      case 'turret':
+        this.turrets.set(ev.id, { id: ev.id, owner: ev.p, x: ev.x, z: ev.z, a: 0, ammo: ev.ammo, cool: 0.6, shotT: 9 });
+        break;
+      case 'tshot': {
+        const t = this.turrets.get(ev.id);
+        if (!t || t.owner !== ev.p) break;
+        t.a = ev.a;
+        t.ammo = ev.n;
+        t.shotT = 0;
+        this.fireBullets(ev.p, 'm249', t.x + Math.sin(ev.a) * 0.8, t.z + Math.cos(ev.a) * 0.8, ev.a, ev.s, this.hero.turretDmg);
+        break;
+      }
+      case 'tgone':
+        if (this.turrets.get(ev.id)?.owner === ev.p) this.turrets.delete(ev.id);
+        break;
+      case 'mission':
+        this.mission = ev.m ? { ...ev.m, pts: ev.m.pts.map((p) => ({ ...p })) } : null;
+        break;
+      case 'mdone':
+        if (ev.ok) this.hero.onMission(ev.c);
+        break;
       case 'nade':
         this.nades.push({ x: ev.x, z: ev.z, sx: ev.x, sz: ev.z, tx: ev.tx, tz: ev.tz, t: 0, dur: NADE.fuse, owner: ev.p });
         break;
@@ -223,6 +254,7 @@ export class World {
         const was = this.phase;
         this.phase = { ...ev.ph };
         if (ev.ph.name === 'prep' && was.name !== 'prep') this.hero.onPrep(ev.ph.wave);
+        else if (this.mode === 'endless' && ev.ph.wave > was.wave) this.hero.offerPerk();
         break;
       }
       case 'over':
@@ -269,6 +301,9 @@ export class World {
       case 'zonefix':
         this.emit({ k: 'zonefix', p: from });
         break;
+      case 'mission':
+        this.director.missions.use(rq.i, rq.a, from);
+        break;
       case 'skip':
         this.director.skip();
         break;
@@ -277,11 +312,11 @@ export class World {
 
   /* ---------------- bullets ---------------- */
 
-  private fireBullets(owner: number, w: WeaponId, x: number, z: number, a: number, seed: number): void {
+  private fireBullets(owner: number, w: WeaponId, x: number, z: number, a: number, seed: number, turret = 0): void {
     const d = WEAPONS[w];
     const r = new Rng(seed);
     const mine = owner === this.me;
-    const spread = mine ? this.hero.spreadNow : d.spread;
+    const spread = turret ? 0.05 : mine ? this.hero.spreadNow : d.spread;
     for (let i = 0; i < d.pellets; i++) {
       const b = this.bullets[this.bulletCursor]!;
       this.bulletCursor = (this.bulletCursor + 1) % BULLETS;
@@ -293,8 +328,9 @@ export class World {
       b.dz = Math.cos(ang);
       b.v = d.speed * (d.pellets > 1 ? 0.85 + r.next() * 0.3 : 1);
       b.left = d.range;
-      b.dmg = mine ? d.dmg * this.hero.dmgMul(w) : 0;
-      b.pierce = d.pierce;
+      b.dmg = !mine ? 0 : turret || d.dmg * this.hero.dmgMul(w);
+      b.pierce = d.pierce + (mine ? this.hero.perks.pierce : 0);
+      b.burn = mine && (d.burn > 0 || this.rng.chance(this.hero.perks.fire * PERK.fire));
       b.knock = d.knock / (d.pellets > 1 ? 3 : 1);
       b.owner = owner;
       b.mine = mine;
@@ -344,9 +380,12 @@ export class World {
           break;
         }
         const crit = b.mine && this.rng.chance(this.hero.critChance);
-        const dmg = crit ? b.dmg * 2.2 : b.dmg;
+        const dmg = crit ? b.dmg * (2.2 + this.hero.perks.skull * PERK.critMul) : b.dmg;
         this.onFx({ k: 'impact', x: b.x, z: b.z, dx: b.dx, dz: b.dz, on: 'flesh', dmg, crit, w: b.w, mine: b.mine, n: b.n });
-        if (b.mine) this.hitZombie(hit, dmg, b.dx, b.dz, b.knock, crit ? KF.crit : 0, 'bullet');
+        if (b.mine) {
+          this.hitZombie(hit, dmg, b.dx, b.dz, b.knock, (crit ? KF.crit : 0) | (b.burn ? KF.burn : 0), 'bullet');
+          if (this.hero.perks.chain && this.rng.chance(this.hero.perks.chain * PERK.chain)) this.chain(hit, dmg * PERK.chainDmg);
+        }
         else hit.flash = 1;
         if (b.pierce > 0) {
           b.pierce--;
@@ -379,6 +418,19 @@ export class World {
     }
   }
 
+  /** สายฟ้ากระโดดจากตัวที่โดนยิงไปยังตัวใกล้ ๆ */
+  private chain(from: Zombie, dmg: number): void {
+    const near = this.zombies
+      .filter((z) => z.active && z.ghost <= 0 && z !== from && z.state !== ZS.rise && Math.hypot(z.x - from.x, z.z - from.z) < PERK.chainR)
+      .slice(0, PERK.chainN);
+    let prev = from;
+    for (const z of near) {
+      this.onFx({ k: 'arc', x: prev.x, z: prev.z, tx: z.x, tz: z.z });
+      this.hitZombie(z, dmg, 0, 0, 0, KF.shock, 'bullet');
+      prev = z;
+    }
+  }
+
   private blast(b: Bullet): void {
     b.on = false;
     if (b.mine) this.request({ k: 'boom', x: b.x, z: b.z, r: b.blast, d: b.dmg, src: 'rocket' });
@@ -386,7 +438,7 @@ export class World {
 
   /* ---------------- zombies ---------------- */
 
-  spawnZombie(kind: ZombieKind, x: number, z: number): Zombie | null {
+  spawnZombie(kind: ZombieKind, x: number, z: number, elite = 0): Zombie | null {
     const s = this.zombies.find((q) => !q.active && q.ghost <= 0);
     if (!s) return null;
     const def = ZOMBIES[kind];
@@ -400,7 +452,7 @@ export class World {
     s.z = s.nz = z;
     s.a = s.na = this.rng.range(-3, 3);
     s.kx = s.kz = 0;
-    s.maxHp = s.hp = Math.round(def.hp * (def.boss ? bossHpScale(wave, n) : hpScale(wave, n)));
+    s.maxHp = s.hp = Math.round(def.hp * (def.boss ? bossHpScale(wave, n) : hpScale(wave, n)) * this.diff.hp * ELITE.hp[elite]!);
     s.state = ZS.rise;
     s.t = def.boss ? 1.8 : 0.9;
     s.cd = this.rng.range(0, 1);
@@ -408,7 +460,7 @@ export class World {
     s.flash = 0;
     s.phase = this.rng.range(0, TAU);
     s.moving = 0;
-    s.speed = def.speed * (kind === 'golden' || def.boss ? 1 : speedScale(wave) * this.rng.range(0.82, 1.15));
+    s.speed = def.speed * (kind === 'golden' || def.boss ? 1 : speedScale(wave) * this.diff.speed * ELITE.speed[elite]! * this.rng.range(0.82, 1.15));
     s.target = 0;
     s.think = this.rng.range(0, 0.3);
     s.los = false;
@@ -417,6 +469,9 @@ export class World {
     s.ghost = 0;
     s.shock = 0;
     s.move = 0;
+    s.burn = 0;
+    s.burnBy = 0;
+    s.elite = elite;
     s.stuck = 0;
     s.ax = x;
     s.az = z;
@@ -460,12 +515,16 @@ export class World {
     z.kx += dx * knock * z.def.push;
     z.kz += dz * knock * z.def.push;
     if (flags & KF.shock) z.shock = 0.3;
+    if (flags & KF.burn && z.elite !== 3) {
+      z.burn = BURN.time;
+      z.burnBy = by;
+    }
     if (z.hp <= 0) {
       this.killZombie(z, by, dx * knock, dz * knock, flags);
       return;
     }
     const heavy = dmg > z.maxHp * 0.34 || flags & KF.melee;
-    if (heavy && !z.def.boss && z.kind !== 'brute' && z.state !== ZS.rise) {
+    if (heavy && !z.def.boss && z.kind !== 'brute' && z.elite !== 1 && z.state !== ZS.rise) {
       z.state = ZS.stagger;
       z.t = 0.28;
     }
@@ -474,13 +533,17 @@ export class World {
   private killZombie(z: Zombie, by: number, dx: number, dz: number, f: number): void {
     const r2 = (v: number): number => Math.round(v * 100) / 100;
     const { x, z: zz, kind, def } = z;
-    this.emit({ k: 'kill', s: z.slot, g: z.gen, z: kind, by, x: r2(x), y: r2(zz), a: r2(z.a), dx: r2(dx), dz: r2(dz), f });
+    this.emit({ k: 'kill', s: z.slot, g: z.gen, z: kind, by, x: r2(x), y: r2(zz), a: r2(z.a), dx: r2(dx), dz: r2(dz), f, ...(z.elite ? { e: z.elite } : {}) });
+    if (z.elite === 3) this.fuses.push({ t: 0.2, fn: () => this.explode(x, zz, ELITE.blast.r, ELITE.blast.dmg, by, 'elite') });
     if (kind === 'bloater') this.fuses.push({ t: 0.16, fn: () => this.explode(x, zz, BLOATER_BLAST.r, BLOATER_BLAST.dmg, by, 'bloat') });
     if (def.boss) {
       this.dropAt('supply', x, zz, 300);
       for (let i = 0; i < 4; i++) this.dropAt(i % 2 ? 'ammo' : 'coins', x + this.rng.range(-2, 2), zz + this.rng.range(-2, 2), 60);
     } else if (kind === 'golden') {
       for (let i = 0; i < 6; i++) this.dropAt('coins', x + this.rng.range(-1.6, 1.6), zz + this.rng.range(-1.6, 1.6), 50);
+    } else if (z.elite) {
+      this.dropAt(weightedPick(DROP_TABLE, this.rng.next()), x + 0.6, zz, 60);
+      this.dropAt('coins', x - 0.6, zz, 50 + this.phase.wave * 6);
     } else if (this.rng.chance(DROP_CHANCE * (kind === 'brute' ? 4 : 1))) {
       const k = weightedPick(DROP_TABLE, this.rng.next());
       this.dropAt(k, x, zz, k === 'coins' ? 25 + this.phase.wave * 3 : 0);
@@ -494,8 +557,8 @@ export class World {
       z.ghost = 0;
     }
     const def = ZOMBIES[ev.z];
-    const mul = this.phase.bonusT > 0 ? 2 : 1;
-    this.hero.onKill(def, ev.by === this.me, mul, ev.f);
+    const mul = (this.phase.bonusT > 0 ? 2 : 1) * (ev.e ? ELITE.coins : 1);
+    this.hero.onKill(def, ev.by === this.me, mul, ev.f, ev.x, ev.y);
   }
 
   dropAt(kind: PickupKind, x: number, z: number, v: number): void {
@@ -592,6 +655,7 @@ export class World {
       p.shotT += dt;
       p.swingT += dt;
       p.hurtT += dt;
+      p.dashT += dt;
       if (p.id !== this.me) {
         const k = damp(14, dt);
         p.nx += p.vx * dt;
@@ -617,10 +681,13 @@ export class World {
       stepZombies(this, dt);
       this.stepZone(dt);
       this.stepTraps(dt);
+      this.stepBurn(dt);
     } else {
       this.stepRemoteZombies(dt);
       this.phase.t = Math.max(0, this.phase.t - dt);
     }
+    if (this.mission) this.mission.t = Math.max(0, this.mission.t - dt);
+    this.stepTurrets(dt);
     this.phase.time += this.over ? 0 : dt;
     this.phase.bonusT = Math.max(0, this.phase.bonusT - dt);
     this.lure.t = Math.max(0, this.lure.t - dt);
@@ -705,8 +772,61 @@ export class World {
     });
   }
 
+  private burnTick = 0;
+  private stepBurn(dt: number): void {
+    this.burnTick -= dt;
+    const tick = this.burnTick <= 0;
+    if (tick) this.burnTick = BURN.tick;
+    for (const z of this.zombies) {
+      if (!z.active || z.burn <= 0) continue;
+      z.burn -= dt;
+      if (tick) this.damageZombie(z, Math.ceil((z.def.boss ? BURN.boss : BURN.flat + z.maxHp * BURN.pct) * BURN.tick), z.burnBy, 0, 0, 0, 0);
+    }
+  }
+
+  /** ป้อมปืนทุกเครื่องเห็นตรงกัน แต่เจ้าของเท่านั้นที่เล็งและยิง */
+  private stepTurrets(dt: number): void {
+    for (const t of this.turrets.values()) {
+      t.shotT += dt;
+      t.cool -= dt;
+      if (t.owner !== this.me || this.over) continue;
+      if (t.ammo <= 0) {
+        this.emit({ k: 'tgone', p: this.me, id: t.id });
+        continue;
+      }
+      let best = TURRET.range;
+      let tz: Zombie | null = null;
+      for (const z of this.zombies) {
+        if (!z.active || z.ghost > 0 || z.state === ZS.rise || z.kind === 'golden') continue;
+        const d = Math.hypot(z.x - t.x, z.z - t.z);
+        if (d < best && this.col.clear(t.x, t.z, z.x, z.z, 0.05, true)) {
+          best = d;
+          tz = z;
+        }
+      }
+      if (!tz) continue;
+      const want = Math.atan2(tz.x - t.x, tz.z - t.z);
+      t.a = lerpAngle(t.a, want, damp(TURRET.turn, dt));
+      if (t.cool > 0 || Math.abs(wrapAngle(want - t.a)) > 0.12) continue;
+      t.cool = 1 / TURRET.rate;
+      this.emit({ k: 'tshot', p: this.me, id: t.id, a: Math.round(t.a * 1000) / 1000, s: this.rng.int(1, 60000), n: t.ammo - 1 });
+    }
+  }
+
+  private auraT = 0;
   private stepHazards(dt: number): void {
     const me = this.self;
+    // หัวโจกไฟลุก: เข้าใกล้แล้วร้อน
+    this.auraT -= dt;
+    if (this.auraT <= 0) {
+      this.auraT = 0.5;
+      for (const z of this.zombies) {
+        if (z.active && z.elite === 3 && z.state !== ZS.rise && Math.hypot(me.x - z.x, me.z - z.z) < ELITE.auraR + z.def.radius) {
+          this.hero.hurt(ELITE.auraDmg, 0, 0);
+          break;
+        }
+      }
+    }
     // น้ำพิษ/ลูกไฟกลางอากาศ
     this.spits = this.spits.filter((s) => {
       const ox = s.x;
@@ -784,7 +904,7 @@ export class World {
       v.setInt16(o + 6, Math.round(z.x * 400));
       v.setInt16(o + 8, Math.round(z.z * 400));
       v.setUint8(o + 10, Math.round(((wrapAngle(z.a) + Math.PI) / TAU) * 255));
-      v.setUint8(o + 11, z.shock > 0 ? 1 : 0);
+      v.setUint8(o + 11, (z.shock > 0 ? 1 : 0) | (z.burn > 0 ? 2 : 0) | (z.elite << 2));
       o += 12;
     }
     return v.buffer as ArrayBuffer;
@@ -830,7 +950,10 @@ export class World {
       z.nx = x;
       z.nz = zz;
       z.na = a;
-      if (v.getUint8(o + 11)) z.shock = 0.2;
+      const fx = v.getUint8(o + 11);
+      if (fx & 1) z.shock = 0.2;
+      z.burn = fx & 2 ? 0.3 : 0;
+      z.elite = (fx >> 2) & 3;
     }
     for (const z of this.zombies) if (z.active && !seen.has(z.slot)) z.active = false;
   }
@@ -863,7 +986,7 @@ export class World {
     const st = p.state === 'up' ? 0 : p.state === 'down' ? 1 : 2;
     return [
       r(p.x), r(p.z), r(p.vx), r(p.vz), r(p.aim), WEAPON_IDS.indexOf(p.weapon), Math.ceil(p.hp), p.maxHp, Math.ceil(p.armor), st,
-      (p.adren ? 1 : 0) | (p.reloading ? 2 : 0) | (p.selfRev ? 4 : 0), Math.round(p.coins), Math.round(p.score), p.kills, p.downs,
+      (p.adren ? 1 : 0) | (p.reloading ? 2 : 0) | (p.selfRev ? 4 : 0) | (p.carry ? 8 : 0), Math.round(p.coins), Math.round(p.score), p.kills, p.downs,
     ];
   }
 
@@ -890,6 +1013,7 @@ export class World {
     p.adren = (d[10]! & 1) !== 0;
     p.reloading = (d[10]! & 2) !== 0;
     p.selfRev = (d[10]! & 4) !== 0;
+    p.carry = (d[10]! & 8) !== 0;
     p.coins = d[11]!;
     p.score = d[12]!;
     p.kills = d[13]!;
@@ -897,13 +1021,16 @@ export class World {
   }
 
   removePlayer(id: number): void {
-    if (id !== this.me) this.players.delete(id);
+    if (id === this.me) return;
+    this.players.delete(id);
+    for (const t of this.turrets.values()) if (t.owner === id) this.turrets.delete(t.id);
   }
 
   /** เปลี่ยนหมายเลขตัวเองหลังต่อเน็ตใหม่ */
   rebind(id: number): void {
     if (id === this.me) return;
     const p = this.self;
+    for (const t of this.turrets.values()) if (t.owner === this.me) t.owner = id;
     this.players.delete(this.me);
     p.id = id;
     this.me = id;
@@ -912,7 +1039,7 @@ export class World {
 
   encodeFull(): FullState {
     return {
-      mode: this.mode, map: this.map.id, ph: this.phase, zone: this.zone.up ? 1 : 0, nextId: this.nextId,
+      ...this.info, mission: this.mission, turrets: [...this.turrets.values()], ph: this.phase, zone: this.zone.up ? 1 : 0, nextId: this.nextId,
       dead: this.props.flatMap((s, i) => (s.alive ? [] : [i])),
       drops: [...this.pickups.values()].map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, v: p.val, ttl: p.ttl })),
     };
@@ -925,6 +1052,8 @@ export class World {
     for (const i of f.dead) if (this.props[i]) this.setProp(i, 0);
     this.pickups.clear();
     for (const d of f.drops) this.pickups.set(d.id, { id: d.id, kind: d.kind, x: d.x, z: d.z, val: d.v, ttl: d.ttl, asked: 0 });
+    this.mission = f.mission;
+    for (const t of f.turrets) if (t.owner !== this.me) this.turrets.set(t.id, { ...t });
     if (newcomer) this.hero.lateJoin(f.ph.wave);
   }
 
@@ -970,6 +1099,6 @@ export class World {
     return 1 + Math.min(COMBO.maxBonus, Math.floor(n / COMBO.step) * COMBO.perStep);
   }
   biteDamage(z: Zombie): number {
-    return Math.round(z.def.dmg * (z.def.boss ? 1 : dmgScale(this.phase.wave)));
+    return Math.round(z.def.dmg * (z.def.boss ? 1 : dmgScale(this.phase.wave)) * this.diff.dmg * ELITE.dmg[z.elite]!);
   }
 }

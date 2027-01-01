@@ -14,6 +14,8 @@ export class GameSounds {
   private alarmT = 0;
   private zapT = 0;
   private birds = 4;
+  private missionId = 0;
+  private fireT = 0;
 
   constructor(a: AudioEngine, w: World) {
     this.a = a;
@@ -31,8 +33,9 @@ export class GameSounds {
     };
     switch (f.k) {
       case 'shot':
-        a.play(`shot_${f.w}`, { x: f.x, z: f.z, vol: mine ? 0.85 : 0.5, echo: WEAPONS[f.w].shake > 0.25 ? 0.5 : 0.22 });
-        if (mine && f.w === 'spas') setTimeout(() => a.play('pump', { vol: 0.5 }), 230);
+        a.play(`shot_${f.w}`, { x: f.x, z: f.z, vol: f.w === 'flame' ? 0.4 : mine ? 0.95 : 0.5, echo: f.w === 'flame' ? 0 : WEAPONS[f.w].shake > 0.25 ? 0.6 : 0.3, gap: f.w === 'flame' ? 0.09 : 0 });
+        if (f.w === 'flame') break;
+        if (mine && (f.w === 'spas' || f.w === 'awm')) setTimeout(() => a.play('pump', { vol: 0.5 }), 230);
         if (mine && Math.random() < 0.6) setTimeout(() => a.play('shell', { vol: 0.13, jitter: 0.15 }), 380);
         break;
       case 'impact':
@@ -43,7 +46,7 @@ export class GameSounds {
         if (f.by === 'melee') a.play('hit_melee', { x: f.x, z: f.z, vol: 0.9, gap: 0.04 });
         break;
       case 'swing':
-        a.play('swing', { ...pos(f.p), vol: 0.6, rate: f.w === 'axe' ? 0.7 : f.w === 'eto' ? 0.85 : 1.1 });
+        a.play('swing', { ...pos(f.p), vol: 0.6, rate: f.w === 'axe' ? 0.7 : f.w === 'bat' ? 0.75 : f.w === 'eto' ? 0.85 : 1.1 });
         break;
       case 'kill':
         a.play(f.z === 'runner' ? 'runner' : 'zombie_die', { x: f.x, z: f.y, vol: 0.5, gap: 0.05, rate: f.z === 'brute' ? 0.62 : 1 });
@@ -55,7 +58,7 @@ export class GameSounds {
         break;
       }
       case 'boom':
-        a.play(f.src === 'bloat' ? 'boom_acid' : 'explosion', { x: f.x, z: f.z, vol: 1, echo: 0.5, rate: f.src === 'nade' ? 1.15 : f.src === 'rocket' ? 1.05 : 0.9 });
+        a.play(f.src === 'bloat' ? 'boom_acid' : 'explosion', { x: f.x, z: f.z, vol: 1, echo: 0.5, rate: f.src === 'perk' ? 1.5 : f.src === 'nade' ? 1.15 : f.src === 'rocket' ? 1.05 : 0.9 });
         break;
       case 'spit':
         a.play('spit', { x: f.x, z: f.z, vol: 0.55, gap: 0.05 });
@@ -128,6 +131,41 @@ export class GameSounds {
       case 'zoneHit':
         a.play('barrier_hit', { x: w.map.safe.x, z: w.map.safe.z, vol: 0.55, gap: 0.12 });
         break;
+      case 'dash':
+        a.play('dash', { ...pos(f.p), vol: mine ? 0.6 : 0.35 });
+        break;
+      case 'tshot': {
+        const t = w.turrets.get(f.id);
+        if (t) a.play('shot_uzi', { x: t.x, z: t.z, vol: 0.4, rate: 0.85, echo: 0.15 });
+        break;
+      }
+      case 'turret':
+        a.play('reload_in', { x: f.x, z: f.z, vol: 0.8, rate: 0.7 });
+        break;
+      case 'tgone':
+        a.play('denied', { ...pos(f.p), vol: 0.4 });
+        break;
+      case 'perkOffer':
+        a.play('perk', { vol: 0.4, jitter: 0 });
+        break;
+      case 'perk':
+        a.play('buy', { vol: 0.7, rate: 0.9 });
+        break;
+      case 'arc':
+        a.play('zap', { x: f.x, z: f.z, vol: 0.3, rate: 1.5, gap: 0.08 });
+        break;
+      case 'mstep':
+        a.play(f.done ? 'combo' : 'pickup', { x: f.x, z: f.z, vol: 0.7 });
+        break;
+      case 'mdone':
+        a.play(f.ok ? 'wave_clear' : 'lose', { vol: 0.6, jitter: 0, rate: f.ok ? 1.15 : 1.4 });
+        break;
+      case 'mission':
+        if (f.m && f.m.id !== this.missionId) {
+          this.missionId = f.m.id;
+          a.play('mission', { vol: 0.55, jitter: 0 });
+        }
+        break;
       case 'ping':
         a.play('ping', { vol: 0.5, jitter: 0 });
         break;
@@ -185,6 +223,12 @@ export class GameSounds {
     }
     this.alarmT -= dt;
     this.zapT -= dt;
+    this.fireT -= dt;
+    if (this.fireT <= 0) {
+      this.fireT = 0.24;
+      const b = alive.find((z) => z.burn > 0 || z.elite === 3);
+      if (b) a.play('shot_flame', { x: b.x, z: b.z, vol: 0.22, rate: 0.8 });
+    }
     if (this.alarmT <= 0) {
       this.alarmT = 1.1;
       w.props.forEach((s, i) => {

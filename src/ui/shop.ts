@@ -59,7 +59,7 @@ export class Shop {
     const h = this.w.hero;
     const p = this.w.self;
     text(this.coins, num(p.coins));
-    const sig = JSON.stringify([this.tab, p.coins, [...h.guns.values()], h.equip, h.ups, h.nades, h.charm, Math.ceil(p.hp), Math.ceil(p.armor), h.supplyFull('zone')]);
+    const sig = JSON.stringify([this.tab, p.coins, [...h.guns.values()], h.equip, h.ups, h.nades, h.charm, h.turrets, Math.ceil(p.hp), Math.ceil(p.armor), h.supplyFull('zone')]);
     if (sig === this.last) return;
     this.last = sig;
     this.tabs.replaceChildren(...TABS.map(([id, name]) => el('button', {

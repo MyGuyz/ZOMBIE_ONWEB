@@ -3,9 +3,9 @@
 export type Slot = 'primary' | 'secondary' | 'melee';
 
 export type WeaponId =
-  | 'mp5' | 'spas' | 'ak' | 'm249' | 'bangfai'
+  | 'm4' | 'mp5' | 'spas' | 'ak' | 'awm' | 'm249' | 'flame' | 'bangfai'
   | 'm1911' | 'magnum' | 'uzi'
-  | 'knife' | 'eto' | 'axe';
+  | 'knife' | 'eto' | 'bat' | 'axe';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -35,6 +35,8 @@ export interface WeaponDef {
   shake: number;
   /** จรวด: รัศมีระเบิด */
   blast: number;
+  /** ติดไฟให้เป้าหมาย: ดาเมจต่อวินาที (0 = ไม่ติด) */
+  burn: number;
   /** ราคากระสุนเต็มสำรอง */
   ammoPrice: number;
   /** ระยะ/มุมฟัน สำหรับตีใกล้ */
@@ -46,10 +48,16 @@ export interface WeaponDef {
 const base: Omit<WeaponDef, 'id' | 'name' | 'slot' | 'price' | 'desc'> = {
   dmg: 20, rate: 5, auto: true, pellets: 1, spread: 0.03, bloom: 0.02, range: 24, speed: 62,
   mag: 30, reserve: 0, reload: 1.4, shellReload: false, pierce: 0, knock: 1.6, shake: 0.12,
-  blast: 0, ammoPrice: 0, arc: 0, muzzle: 0.75,
+  blast: 0, burn: 0, ammoPrice: 0, arc: 0, muzzle: 0.75,
 };
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  m4: {
+    ...base, id: 'm4', name: 'M4A1', slot: 'primary', price: 800,
+    desc: 'ไรเฟิลสมดุล แม่น ถีบน้อย มีไฟฉายติดราง',
+    dmg: 25, rate: 11.5, spread: 0.02, bloom: 0.011, range: 27, speed: 74, mag: 30, reserve: 210, reload: 1.5,
+    knock: 1.8, shake: 0.14, ammoPrice: 150, muzzle: 1.0,
+  },
   mp5: {
     ...base, id: 'mp5', name: 'MP5', slot: 'primary', price: 500,
     desc: 'ยิงรัว คุมง่าย เหมาะกับฝูง Runner',
@@ -67,6 +75,18 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     desc: 'หนักแน่น เจาะทะลุ 1 ตัว',
     dmg: 36, rate: 9.2, spread: 0.028, bloom: 0.02, range: 27, speed: 72, mag: 30, reserve: 180,
     reload: 1.75, pierce: 1, knock: 2.4, shake: 0.18, ammoPrice: 190, muzzle: 0.98,
+  },
+  awm: {
+    ...base, id: 'awm', name: 'AWM', slot: 'primary', price: 2400,
+    desc: 'สไนเปอร์ นัดเดียวทะลุทั้งแถว เจาะบอสหนัก',
+    dmg: 340, rate: 0.95, auto: false, spread: 0.002, bloom: 0, range: 40, speed: 120, mag: 5, reserve: 35,
+    reload: 2.2, pierce: 7, knock: 9, shake: 0.5, ammoPrice: 300, muzzle: 1.25,
+  },
+  flame: {
+    ...base, id: 'flame', name: 'FLAMETHROWER', slot: 'primary', price: 2700,
+    desc: 'พ่นไฟระยะใกล้ เผาทั้งฝูงให้ลุกต่อเนื่อง',
+    dmg: 11, rate: 18, spread: 0.13, bloom: 0, range: 8.5, speed: 15, mag: 90, reserve: 360, reload: 2.6,
+    pierce: 9, knock: 0.35, shake: 0.03, burn: 26, ammoPrice: 300, muzzle: 1.0,
   },
   m249: {
     ...base, id: 'm249', name: 'M249', slot: 'primary', price: 3000,
@@ -107,6 +127,11 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base, id: 'eto', name: 'E-TO', slot: 'melee', price: 450,
     desc: 'อีโต้จากร้านก๋วยเตี๋ยว ฟันกว้างขึ้น',
     dmg: 82, rate: 2.2, range: 2.35, arc: 2.2, knock: 6, shake: 0.16,
+  },
+  bat: {
+    ...base, id: 'bat', name: 'SPIKED BAT', slot: 'melee', price: 800,
+    desc: 'ไม้เบสบอลตอกตะปู ตีทีกระเด็น',
+    dmg: 115, rate: 1.9, range: 2.5, arc: 2.4, knock: 13, shake: 0.22,
   },
   axe: {
     ...base, id: 'axe', name: 'FIRE AXE', slot: 'melee', price: 1300,

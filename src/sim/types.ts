@@ -1,4 +1,5 @@
 import type { PickupKind } from '../config/balance.ts';
+import type { DiffId, MissionKind } from '../config/extras.ts';
 import type { MapId } from '../config/maps.ts';
 import type { WeaponId } from '../config/weapons.ts';
 import type { ZombieDef, ZombieKind } from '../config/zombies.ts';
@@ -45,6 +46,11 @@ export interface Zombie {
   ghost: number;
   shock: number;
   move: number;
+  /** ไฟลุก: เวลาที่เหลือ และใครเป็นคนจุด */
+  burn: number;
+  burnBy: number;
+  /** ตัวหัวโจก 0 = ธรรมดา (ดู ELITE_NAMES) */
+  elite: number;
   /** วินาทีที่หาทางไปไม่ได้ */
   stuck: number;
   /** จุดอ้างอิงวัดความคืบหน้า และเวลาที่เดินแต่ไม่ไปไหน */
@@ -80,6 +86,9 @@ export interface Player {
   shotT: number;
   swingT: number;
   hurtT: number;
+  dashT: number;
+  /** กำลังแบกลังภารกิจ */
+  carry: boolean;
   phase: number;
   /** เป้าหมาย interpolation ของผู้เล่นเครื่องอื่น */
   nx: number;
@@ -104,6 +113,8 @@ export interface Bullet {
   mine: boolean;
   w: WeaponId;
   blast: number;
+  /** ติดไฟให้เป้าหมาย */
+  burn: boolean;
   last: number;
   /** ลำดับเม็ดลูกปราย ใช้ลดเสียง/เอฟเฟกต์ซ้ำ */
   n: number;
@@ -116,6 +127,13 @@ export interface Nade { x: number; z: number; sx: number; sz: number; tx: number
 export interface Tele { shape: 0 | 1; x: number; z: number; r: number; len: number; a: number; t: number; dur: number; dmg: number }
 export interface PropState { hp: number; alive: boolean; alarm: number; alarmed: boolean }
 export interface TrapState { t: number; cd: number; by: number }
+
+/** ป้อมปืน: เครื่องเจ้าของเป็นคนเล็งและยิง */
+export interface Turret { id: number; owner: number; x: number; z: number; a: number; ammo: number; cool: number; shotT: number }
+
+/** จุดในภารกิจ s: 0 = รอ, 1 = มีคนแบกอยู่, 2 = เสร็จ */
+export interface MissionPoint { x: number; z: number; s: 0 | 1 | 2; by: number }
+export interface Mission { id: number; kind: MissionKind; pts: MissionPoint[]; k: number; t: number; dur: number; slot: number; gen: number }
 
 export type PhaseName = 'prep' | 'fight' | 'over';
 export interface Phase {
@@ -132,7 +150,7 @@ export interface Phase {
   bonusT: number;
 }
 
-export type BoomSrc = 'nade' | 'rocket' | 'barrel' | 'car' | 'bloat' | 'slam';
+export type BoomSrc = 'nade' | 'rocket' | 'barrel' | 'car' | 'bloat' | 'slam' | 'perk' | 'elite';
 export type NewsId = 'supply' | 'golden' | 'siren' | 'boss' | 'zoneDown' | 'zoneUp' | 'goldenGone';
 
 /** เหตุการณ์ที่ทุกเครื่องเห็นตรงกัน */
@@ -147,7 +165,7 @@ export type Ev =
   | { k: 'back'; p: number }
   | { k: 'adren'; p: number }
   | { k: 'ping'; p: number; x: number; z: number }
-  | { k: 'kill'; s: number; g: number; z: ZombieKind; by: number; x: number; y: number; a: number; dx: number; dz: number; f: number }
+  | { k: 'kill'; s: number; g: number; z: ZombieKind; by: number; x: number; y: number; a: number; dx: number; dz: number; f: number; e?: number }
   | { k: 'bite'; p: number; d: number; dx: number; dz: number; z: ZombieKind }
   | { k: 'boom'; x: number; z: number; r: number; d: number; by: number; src: BoomSrc }
   | { k: 'spit'; x: number; z: number; tx: number; tz: number; t: number; d: number; f: 0 | 1 }
@@ -160,6 +178,13 @@ export type Ev =
   | { k: 'phase'; ph: Phase }
   | { k: 'news'; id: NewsId; x: number; z: number; z2?: ZombieKind }
   | { k: 'zonefix'; p: number }
+  | { k: 'dash'; p: number; a: number }
+  | { k: 'turret'; p: number; id: number; x: number; z: number; ammo: number }
+  | { k: 'tshot'; p: number; id: number; a: number; s: number; n: number }
+  | { k: 'tgone'; p: number; id: number }
+  | { k: 'mission'; m: Mission | null }
+  | { k: 'mstep'; p: number; kind: MissionKind; x: number; z: number; done: boolean }
+  | { k: 'mdone'; ok: boolean; kind: MissionKind; x: number; z: number; c: number }
   | { k: 'over'; win: boolean };
 
 /** เหตุการณ์เฉพาะเครื่องตัวเอง ใช้ทำภาพ/เสียงเท่านั้น */
@@ -176,6 +201,10 @@ export type Fx =
   | { k: 'splash'; x: number; z: number; fire: boolean }
   | { k: 'slam'; x: number; z: number; r: number }
   | { k: 'adrenReady' }
+  | { k: 'dashReady' }
+  | { k: 'perkOffer' }
+  | { k: 'perk'; id: string }
+  | { k: 'arc'; x: number; z: number; tx: number; tz: number }
   | { k: 'bought' }
   | { k: 'denied' }
   | { k: 'drink' }
@@ -191,11 +220,12 @@ export type Rq =
   | { k: 'take'; id: number }
   | { k: 'trap'; i: number }
   | { k: 'zonefix' }
+  | { k: 'mission'; i: number; a: 'use' | 'grab' | 'drop' }
   | { k: 'skip' };
 
-export const KF = { crit: 1, boom: 2, shock: 4, melee: 8 } as const;
+export const KF = { crit: 1, boom: 2, shock: 4, melee: 8, burn: 16 } as const;
 
-export interface StartInfo { mode: Mode; map: MapId }
+export interface StartInfo { mode: Mode; map: MapId; diff: DiffId }
 
 export interface FullState extends StartInfo {
   ph: Phase;
@@ -203,4 +233,6 @@ export interface FullState extends StartInfo {
   drops: { id: number; kind: PickupKind; x: number; z: number; v: number; ttl: number }[];
   zone: number;
   nextId: number;
+  mission: Mission | null;
+  turrets: Turret[];
 }

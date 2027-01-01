@@ -308,7 +308,7 @@ function build(plan: Plan): MapData {
   if (plan.night) {
     for (const b of buildings) {
       if (rng.chance(0.38)) {
-        lights.push({ x: b.x, z: b.z + b.hd + 1.9, y: 2.6, color: parseInt(SIGNS[b.sign]![1].slice(1), 16), power: 11, flicker: rng.chance(0.3) });
+        lights.push({ x: b.x, z: b.z + b.hd + 2.3, y: 2.1, color: parseInt(SIGNS[b.sign]![1].slice(1), 16), power: 7, flicker: rng.chance(0.3) });
       }
     }
   }

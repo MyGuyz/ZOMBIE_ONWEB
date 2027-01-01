@@ -6,7 +6,7 @@ import { wrapAngle } from '../src/core/math.ts';
 export function botCommand(w: World): void {
   const p = w.self;
   const c = w.hero.cmd;
-  Object.assign(c, { mx: 0, mz: 0, fire: false, melee: false, reload: false, nade: false, adren: false, interact: false, slot: null, cycle: 0, assist: 'auto' });
+  Object.assign(c, { mx: 0, mz: 0, fire: false, melee: false, reload: false, nade: false, adren: false, interact: false, dash: false, turret: false, perk: w.hero.offer ? 0 : -1, slot: null, cycle: 0, assist: 'auto' });
   let bd = 1e9;
   let bx = 0;
   let bz = 0;

@@ -246,8 +246,11 @@ export class Debris {
   private readonly v = new THREE.Vector3();
   onLand: (x: number, z: number, big: boolean) => void = () => {};
 
-  constructor(max: number) {
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), max);
+  /** geo = รูปทรงต้นแบบ, size = ขนาดจริงของมัน (ปรับให้พอดีกับขนาดที่สั่ง) */
+  constructor(max: number, geo: THREE.BufferGeometry, size: readonly [number, number, number]) {
+    const g = geo.clone().scale(1 / size[0], 1 / size[1], 1 / size[2]);
+    g.computeVertexNormals();
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff }), max);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = false;
     for (let i = 0; i < max; i++) {

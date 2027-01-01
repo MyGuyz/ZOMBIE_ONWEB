@@ -1,3 +1,4 @@
+import { DIFFS, DIFF_IDS } from '../config/extras.ts';
 import { MAP_IDS, getMap, type MapId } from '../config/maps.ts';
 import { bestOf, saveSettings, settings } from '../core/settings.ts';
 import { ERR, ONLINE, normalizeCode } from '../net/client.ts';
@@ -106,6 +107,14 @@ export class Screens {
             },
           }, [el('b', {}, [m.name]), el('span', {}, [m.tagline])]);
         })),
+        el('div', { class: 'opts three', role: 'radiogroup', 'aria-label': 'ความยาก' }, DIFF_IDS.map((id) => el('button', {
+          type: 'button', role: 'radio', class: `opt${s.lobby.diff === id ? ' on' : ''}`, 'aria-checked': String(s.lobby.diff === id), disabled: !enabled,
+          onclick: () => {
+            s.setLobby({ diff: id });
+            draw();
+          },
+        }, [el('b', {}, [DIFFS[id].name])]))),
+        el('p', { class: 'best' }, [DIFFS[s.lobby.diff].desc]),
         this.bestLine(),
       );
     };
@@ -210,7 +219,7 @@ export class Screens {
       el('div', { class: 'panel lobby' }, [
         el('div', { class: 'codebox' }, [el('span', {}, ['รหัสห้อง']), el('strong', {}, [n.code]), el('button', { class: 'btn second', type: 'button', onclick: () => void share() }, [icon('link'), 'ส่งลิงก์ชวนเพื่อน'])]),
         el('ul', { class: 'seats' }, seats),
-        host ? this.picker(true) : el('p', { class: 'chosen' }, [`${MODES.find((x) => x[0] === s.lobby.mode)![1]} ที่ ${m.name}`]),
+        host ? this.picker(true) : el('p', { class: 'chosen' }, [`${MODES.find((x) => x[0] === s.lobby.mode)![1]} ที่ ${m.name} ระดับ${DIFFS[s.lobby.diff].name}`]),
         host
           ? this.btn(n.members.size > 1 ? `เริ่มเกม ${n.members.size} คน` : 'เริ่มเลย เพื่อนตามเข้ามาทีหลังได้', 'main', () => this.act.startRoom())
           : el('p', { class: 'wait' }, [s.hostPlaying ? 'กำลังพาคุณเข้าเกม' : 'รอเจ้าของห้องกดเริ่มเกม']),
@@ -231,10 +240,13 @@ export class Screens {
 
   help(after: () => void = () => {}): void {
     const keys: [string, string][] = [
-      ['W A S D', 'เดิน'], ['เมาส์', 'เล็ง คลิกซ้ายยิง'], ['คลิกขวา หรือ F', 'ตีใกล้ ผลักซอมบี้ออก'], ['1 2 3 หรือล้อเมาส์', 'สลับอาวุธ'], ['R', 'รีโหลด'],
-      ['G', 'ขว้างระเบิดมือ'], ['Q', 'ใช้ Adrenaline ตอนเกจเต็ม'], ['E', 'เปิดร้าน ชุบเพื่อน เปิดกับดัก'], ['T หรือคลิกกลาง', 'ปักหมุดบอกเพื่อน'], ['Esc', 'หยุดเกม'],
+      ['W A S D', 'เดิน'], ['เมาส์', 'เล็ง คลิกซ้ายยิง'], ['คลิกขวา หรือ F', 'ตีใกล้ ผลักซอมบี้ออก'], ['1 2 3 หรือล้อเมาส์', 'สลับอาวุธ'], ['Space หรือ Shift', 'พุ่งหลบ ช่วงพุ่งไม่โดนทำร้าย'], ['R', 'รีโหลด'],
+      ['G', 'ขว้างระเบิดมือ'], ['Q', 'ใช้ Adrenaline ตอนเกจเต็ม'], ['E', 'เปิดร้าน ชุบเพื่อน เปิดกับดัก'], ['X', 'วางป้อมปืน'], ['4 5 6', 'เลือกการ์ดพลัง'], ['T หรือคลิกกลาง', 'ปักหมุดบอกเพื่อน'], ['M', 'ปิดเปิดเสียง'], ['Esc', 'หยุดเกม'],
     ];
     const tips = [
+      'ตั้งแต่เวฟ 2 จะมีภารกิจ ทำสำเร็จได้เงินและกล่องเสบียง ทำไม่ทันฝูงเสริมจะบุก',
+      'จบเวฟเลือกการ์ดพลังได้ 1 ใบ ใบเดิมซ้ำได้ ยิ่งซ้อนยิ่งแรง',
+      'ตัวที่มีชื่อบนหัวคือหัวโจก เลือดหนาแต่ได้เงิน 5 เท่า',
       'ยืนในจุดปลอดภัยสีเขียวแล้วเปิดร้านได้ตลอด แต่แนวกันชนแตกได้ถ้าซอมบี้รุม',
       'ถังแดง ปั๊ม และรถระเบิดได้ ยิงรถครั้งแรกสัญญาณกันขโมยจะดังล่อซอมบี้ไปหา',
       'ตู้สีเหลืองลายสายฟ้าเปิดรั้วไฟฟ้าบนถนนได้ ใช้ 150 เหรียญ',

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { BARREL, type PickupKind } from '../config/balance.ts';
 import { PROPS } from '../config/props.ts';
-import { WEAPONS, WEAPON_IDS, type WeaponId } from '../config/weapons.ts';
+import { MISSION } from '../config/extras.ts';
+import { WEAPONS, type WeaponId } from '../config/weapons.ts';
 import { ZOMBIES, ZOMBIE_KINDS, type ZombieKind } from '../config/zombies.ts';
 import { clamp, wrapAngle } from '../core/math.ts';
 import { KF, ZS, type Fx } from '../sim/types.ts';
@@ -9,15 +10,13 @@ import type { World } from '../sim/world.ts';
 import { GlbActors, type Act } from './actors.ts';
 import { groundFog, rain } from './ambience.ts';
 import { assets } from './assets.ts';
-import { survivorBody, zombieBody } from './bodies.ts';
+import { CORPSE_LIFE, playerAnim, poseCorpse, posePlayer, poseZombie, zombieAnim, type Corpse, type PlayerAnim, type ZombieAnim } from './anim.ts';
 import { City } from './city.ts';
-import { beamMaterial, shared, surface } from './materials.ts';
+import { lib } from './library.ts';
+import { beamMaterial, plainTint, shared, solid, type Quality } from './materials.ts';
 import { DK, Debris, GroundDecals, Particles, SH } from './particles.ts';
-import { Parts } from './parts.ts';
-import { CORPSE_LIFE, playerAnim, poseCorpse, posePlayer, poseZombie, type Corpse, type PlayerAnim } from './poses.ts';
-import { B, Pose, RigBatch } from './rig.ts';
+import { SkelPose, SkinBatch } from './skinned.ts';
 import type { Stage } from './stage.ts';
-import { weaponGeometry } from './weaponModels.ts';
 
 /** แปลสถานะของ World เป็นภาพ 3D และเอฟเฟกต์ ไม่แก้สถานะเกมใด ๆ */
 
@@ -25,39 +24,12 @@ export const PLAYER_COLORS = [0xffd21f, 0x35c8ff, 0xff5fa8, 0x6fdc5a] as const;
 export const playerColor = (id: number): number => PLAYER_COLORS[(id - 1) % 4]!;
 
 const CAPS: Record<ZombieKind, number> = { walker: 130, runner: 120, brute: 34, spitter: 44, bloater: 40, golden: 3, titan: 4, pret: 4, krasue: 4 };
-const SHIRTS = [0x7f8fa3, 0xa35a4a, 0x6b7f5a, 0xb59a6a, 0x54607a, 0x8a5f86, 0xa9a9a2];
+/** ไฟบอกชนิดหัวโจก: เกราะหนา คลั่ง ไฟลุก */
+const ELITE_COLOR = [0, 0x8fbcff, 0xff3a2a, 0xff8a20] as const;
+const SHIRTS = [0xffffff, 0xc9d4dc, 0xd8c8b0, 0xb8c4b0, 0xc8b0b0, 0xa8b0c0, 0xe0dccc];
+const PICK_ITEM: Record<PickupKind, string> = { ammo: 'p_ammo', med: 'p_med', armor: 'p_armor', nade: 'p_nade', coins: 'p_coins', supply: 'p_supply' };
 const TRACER: Partial<Record<WeaponId, number>> = { spas: 0xffb45a, magnum: 0xfff0b0, m249: 0xff8a4a, ak: 0xffc25a };
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
-
-function pickupGeometry(k: PickupKind): THREE.BufferGeometry {
-  const p = new Parts();
-  const o = { ao: false };
-  switch (k) {
-    case 'ammo':
-      p.box(0.62, 0.34, 0.36, 0, 0.17, 0, 0x4f6a34, o).box(0.64, 0.07, 0.38, 0, 0.36, 0, 0x3d5428, o).box(0.3, 0.12, 0.01, 0, 0.18, 0.186, 0xffd21f, { glow: 0.6 });
-      for (let i = 0; i < 4; i++) p.cyl(0.035, 0.035, 0.18, -0.17 + i * 0.11, 0.47, 0, 0xe0a83a, { seg: 8, glow: 0.5 });
-      break;
-    case 'med':
-      p.box(0.6, 0.38, 0.42, 0, 0.2, 0, 0xf4f4f0, o).box(0.34, 0.11, 0.02, 0, 0.2, 0.22, 0xe02a30, { glow: 0.8 }).box(0.11, 0.3, 0.02, 0, 0.2, 0.22, 0xe02a30, { glow: 0.8 });
-      p.box(0.34, 0.02, 0.11, 0, 0.4, 0, 0xe02a30, { glow: 0.8 }).box(0.11, 0.02, 0.3, 0, 0.4, 0, 0xe02a30, { glow: 0.8 });
-      break;
-    case 'armor':
-      p.wedge(0.6, 0.56, 0.3, 0.72, 0.9, 0, 0.3, 0, 0x2f7fd0, o).box(0.4, 0.2, 0.05, 0, 0.26, 0.16, 0x9fd4ff, { glow: 0.6 }).box(0.12, 0.16, 0.24, -0.16, 0.62, 0, 0x2466a8, o).box(0.12, 0.16, 0.24, 0.16, 0.62, 0, 0x2466a8, o);
-      break;
-    case 'nade':
-      p.ball(0.19, 0, 0.24, 0, 0x54703a, { sy: 1.2, ao: false }).cyl(0.07, 0.07, 0.12, 0, 0.48, 0, 0xb0b6ba, o).box(0.05, 0.24, 0.04, 0.11, 0.42, 0, 0xd8dde0, { rz: 0.4, ao: false }).torus(0.07, 0.015, -0.1, 0.52, 0, 0xffd21f, { glow: 0.8 });
-      break;
-    case 'coins':
-      for (let i = 0; i < 5; i++) p.cyl(0.16, 0.16, 0.05, (i % 2) * 0.05, 0.05 + i * 0.06, 0, 0xffc93a, { seg: 14, glow: 0.45 });
-      p.cyl(0.16, 0.16, 0.05, 0.27, 0.06, 0.1, 0xffc93a, { seg: 14, glow: 0.45 });
-      break;
-    case 'supply':
-      p.box(1.3, 0.9, 1.0, 0, 0.47, 0, 0x3c6b58, o).box(1.36, 0.1, 1.06, 0, 0.9, 0, 0x2c5244, o).box(1.36, 0.1, 1.06, 0, 0.1, 0, 0x2c5244, o).box(0.16, 0.96, 1.08, -0.34, 0.48, 0, 0xffd21f, { glow: 0.5 }).box(0.16, 0.96, 1.08, 0.34, 0.48, 0, 0xffd21f, { glow: 0.5 });
-      p.ball(0.1, 0, 1.02, 0, 0xff4a2a, { glow: 4 });
-      break;
-  }
-  return p.build();
-}
 
 const PICK_COLOR: Record<PickupKind, number> = { ammo: 0xffd21f, med: 0xff5a5a, armor: 0x58b4ff, nade: 0x9fe05a, coins: 0xffc93a, supply: 0xff6a3a };
 
@@ -70,11 +42,13 @@ export class GameView {
   hitstop = 0;
   gore = true;
 
-  private readonly rigs = new Map<ZombieKind, RigBatch>();
+  /** ฝูงแยกตามโมเดล (สร้างเมื่อโมเดลโหลดเสร็จ) */
+  private readonly skins = new Map<string, SkinBatch>();
+  private readonly zAnims: ZombieAnim[] = [];
+  private readonly quality: Quality;
   private readonly glbs = new Map<ZombieKind, GlbActors>();
-  private readonly heroRig: RigBatch;
   private readonly heroGlb: GlbActors | null;
-  private readonly pose = new Pose();
+  private readonly pose = new SkelPose();
   private corpses: Corpse[] = [];
   private readonly predicted = new Set<string>();
   private readonly particles: Particles;
@@ -85,10 +59,9 @@ export class GameView {
   private readonly orbs: THREE.InstancedMesh;
   private readonly rockets: THREE.InstancedMesh;
   private readonly nadeMesh: THREE.InstancedMesh;
-  private readonly pickGeo = new Map<PickupKind, THREE.BufferGeometry>();
+
   private readonly pickMeshes = new Map<number, THREE.Mesh>();
   private readonly mat: THREE.Material;
-  private readonly weaponGeo = new Map<WeaponId, THREE.BufferGeometry>();
   private readonly held = new Map<number, { id: WeaponId; obj: THREE.Object3D }>();
   private readonly anims = new Map<number, PlayerAnim>();
   private readonly torchBeams: THREE.Mesh[] = [];
@@ -106,32 +79,26 @@ export class GameView {
     stage.scene.add(this.root);
     this.city = new City(world, q);
     this.root.add(this.city.group);
-    this.mat = surface(q, { glow: true });
+    this.quality = q;
+    this.mat = solid(q, lib.item('m4').set, { metal: 0.45 });
+    for (const k of ['m4', 'nade', ...Object.values(PICK_ITEM)]) plainTint(lib.item(k).geo);
 
-    const ghost = q !== 'low';
     for (const k of ZOMBIE_KINDS) {
       const model = assets.models.get(k);
       if (model) {
         const g = new GlbActors(model, CAPS[k]);
         this.glbs.set(k, g);
         this.root.add(g.group);
-      } else {
-        const b = zombieBody(k);
-        const r = new RigBatch(b.geo, b.pivots, CAPS[k], q, ghost && k !== 'titan' && k !== 'pret' ? 0xff3b2a : null);
-        this.rigs.set(k, r);
-        this.root.add(r.group);
       }
     }
     const hm = assets.models.get('player');
     this.heroGlb = hm ? new GlbActors(hm, 4) : null;
-    const sb = survivorBody();
-    this.heroRig = new RigBatch(sb.geo, sb.pivots, 4, q, 0x5fe8ff);
-    this.root.add(this.heroGlb ? this.heroGlb.group : this.heroRig.group);
+    if (this.heroGlb) this.root.add(this.heroGlb.group);
 
     this.particles = new Particles(Math.round(1600 * this.budget) + 200);
     this.decals = new GroundDecals(Math.round(260 * this.budget) + 40, 140, world.map.night);
-    this.shells = new Debris(Math.round(120 * this.budget) + 20);
-    this.gibs = new Debris(Math.round(110 * this.budget) + 20);
+    this.shells = new Debris(Math.round(160 * this.budget) + 30, lib.item('shells').geo, [0.022, 0.022, 0.05]);
+    this.gibs = new Debris(Math.round(110 * this.budget) + 20, lib.item('gib').geo, [0.2, 0.12, 0.24]);
     this.gibs.onLand = (x, z, big) => {
       if (big && this.gore && Math.random() < 0.5) this.decals.stamp(DK.blood, x, z, rnd(0.5, 1), 0x6e0d0a, 0.85);
     };
@@ -143,17 +110,16 @@ export class GameView {
     this.tracers = this.instanced(tg, addMat, 180);
     this.orbs = this.instanced(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), 40);
     for (const m of [this.tracers, this.orbs]) m.setColorAt(0, new THREE.Color(1, 1, 1));
-    const rk = new Parts();
-    rk.cyl(0.07, 0.07, 0.5, 0, 0, 0, 0xc8202a, { rx: Math.PI / 2, ao: false }).ball(0.08, 0, 0, 0.27, 0xffcf3a, { glow: 1 }).box(0.3, 0.02, 0.14, 0, 0, -0.2, 0xffcf3a, { ao: false }).box(0.02, 0.3, 0.14, 0, 0, -0.2, 0xffcf3a, { ao: false });
-    this.rockets = this.instanced(rk.build(), this.mat, 16);
-    const ng = new Parts();
-    ng.ball(0.13, 0, 0, 0, 0x54703a, { sy: 1.2, ao: false }).cyl(0.045, 0.045, 0.08, 0, 0.17, 0, 0xb0b6ba, { ao: false });
-    this.nadeMesh = this.instanced(ng.build(), this.mat, 12);
+    this.rockets = this.instanced(plainTint(lib.item('bangfai').geo.clone().translate(0, -0.1, -0.2).scale(0.5, 0.5, 0.6)), this.mat, 16);
+    this.nadeMesh = this.instanced(plainTint(lib.item('nade').geo.clone().scale(1.5, 1.5, 1.5)), this.mat, 12);
 
-    for (const k of ['ammo', 'med', 'armor', 'nade', 'coins', 'supply'] as PickupKind[]) this.pickGeo.set(k, pickupGeometry(k));
-    for (const id of WEAPON_IDS) this.weaponGeo.set(id, weaponGeometry(id));
-
-    if (q !== 'low') this.root.add(groundFog(world.map.half, world.map.night, q === 'high' ? 44 : 24));
+    stage.extra = this.city.fires.map((f) => ({ x: f.x, z: f.z, y: 1.5, color: 0xff8a34, power: 11, flicker: false }));
+    stage.noMirror.push(...this.city.grounds, this.decals.mesh);
+    if (q !== 'low') {
+      const fog = groundFog(world.map.half, world.map.night, q === 'high' ? 44 : 24);
+      this.root.add(fog);
+      stage.noMirror.push(fog);
+    }
     if (world.map.night) {
       if (q !== 'low') this.root.add(rain(q === 'high' ? 900 : 450, this.rainFocus));
       const cone = new THREE.CylinderGeometry(0.06, 3.3, 9, 20, 1, true);
@@ -190,6 +156,7 @@ export class GameView {
     this.drawPlayers(dt);
     this.drawShots();
     this.drawPickups(dt);
+    this.drawTurrets(dt);
     this.drawGround();
     this.ambient(dt);
     this.shells.update(dt);
@@ -209,20 +176,32 @@ export class GameView {
 
   private drawZombies(dt: number): void {
     const w = this.world;
-    for (const r of this.rigs.values()) r.begin();
+    for (const r of this.skins.values()) r.begin();
     for (const g of this.glbs.values()) g.begin();
     const p = this.pose;
     for (const z of w.zombies) {
       if (!z.active || z.ghost > 0) continue;
       p.reset();
-      poseZombie(p, z, this.time);
-      if (z.kind === 'walker') p.tint = SHIRTS[Math.floor(z.seed * SHIRTS.length)]!;
-      const rig = this.rigs.get(z.kind);
-      if (rig) rig.push(p);
-      else {
+      const glb = this.glbs.get(z.kind);
+      if (glb) {
         const act: Act = z.state === ZS.windup || z.state === ZS.cast ? 'attack' : z.moving > 3.4 ? 'run' : z.moving > 0.3 ? 'walk' : 'idle';
-        this.glbs.get(z.kind)!.put(z.slot * 256 + z.gen, p.x, p.y, p.z, p.yaw, 0, p.scale, act, 1, dt);
+        glb.put(z.slot * 256 + z.gen, z.x, 0, z.z, z.a, 0, z.def.scale, act, 1, dt);
+      } else {
+        let an = this.zAnims[z.slot];
+        if (!an || an.gen !== z.gen) this.zAnims[z.slot] = an = zombieAnim(z.gen);
+        const batch = this.skin(lib.look(z.kind, z.seed));
+        if (z.kind === 'walker') p.tint = SHIRTS[Math.floor(z.seed * 31.7) % SHIRTS.length]!;
+        if (z.kind === 'golden') p.gold = 1;
+        poseZombie(p, batch.model, lib.clips, z, an, this.time, dt);
+        batch.push(p);
       }
+      if (z.burn > 0 || z.elite === 3) {
+        if (Math.random() < dt * 26) this.particles.emit({ x: z.x + rnd(-0.28, 0.28), y: rnd(0.3, 1.5) * z.def.scale, z: z.z + rnd(-0.28, 0.28), vx: rnd(-0.3, 0.3), vy: rnd(1, 2.2), vz: rnd(-0.3, 0.3), life: rnd(0.3, 0.6), size: rnd(0.35, 0.65), grow: 0.25, color: Math.random() < 0.5 ? 0xff6a1a : 0xffb040, add: 0.95, hot: 1.7, shape: SH.smoke });
+        if (Math.random() < dt * 5) this.particles.emit({ x: z.x, y: 1.7 * z.def.scale, z: z.z, vy: 1.3, life: 1.1, size: 0.5, grow: 2.4, color: 0x1c1a19, alpha: 0.4, shape: SH.smoke });
+        this.decals.draw(DK.glow, z.x, z.z, 2.6, 2.6, 0, 0xff7a20, 0.4);
+      }
+      if (z.elite) this.decals.draw(DK.ring, z.x, z.z, z.def.radius * 3.6, z.def.radius * 3.6, 0, ELITE_COLOR[z.elite]!, 0.6);
+      if (z.state === ZS.charge && z.kind === 'runner') this.particles.emit({ x: z.x, y: 0.15, z: z.z, vy: 0.5, life: 0.4, size: 0.4, grow: 2, color: 0x8a8378, alpha: 0.35, shape: SH.smoke });
       if (z.state === ZS.rise && Math.random() < dt * 30 * this.budget) {
         this.particles.emit({ x: z.x + rnd(-0.5, 0.5), y: 0.1, z: z.z + rnd(-0.5, 0.5), vx: rnd(-1, 1), vy: rnd(1, 2.6), vz: rnd(-1, 1), life: 0.6, size: 0.4, grow: 2.2, color: 0x6b6257, alpha: 0.5, shape: SH.smoke, grav: 3 });
       }
@@ -248,22 +227,41 @@ export class GameView {
       c.vx *= f;
       c.vz *= f;
       w.col.resolve(c, 0.3);
-      if (air) c.yaw += c.spin * dt;
-      p.reset();
-      poseCorpse(p, c);
-      const rig = this.rigs.get(c.kind);
-      if (rig) rig.push(p);
-      else this.glbs.get(c.kind)!.put(-1 - Math.floor(c.seed * 1e9), p.x, p.y, p.z, p.yaw, p.pitch, p.scale, 'death', 1, dt);
+      if (air) {
+        c.yaw += c.spin * dt;
+        c.tumble += c.spin * 0.8 * dt;
+      } else c.tumble *= Math.exp(-14 * dt);
+      const glb = this.glbs.get(c.kind);
+      if (glb) glb.put(-1 - Math.floor(c.seed * 1e9), c.x, c.y, c.z, c.yaw, 0, c.scale, 'death', 1, dt);
+      else {
+        p.reset();
+        const batch = this.skin(c.model);
+        poseCorpse(p, batch.model, lib.clips, c);
+        if (c.kind === 'golden') p.gold = 1;
+        batch.push(p);
+      }
       return c.t < CORPSE_LIFE;
     });
-    for (const r of this.rigs.values()) r.end();
     for (const g of this.glbs.values()) g.end();
+  }
+
+  private skin(name: string): SkinBatch {
+    let b = this.skins.get(name);
+    if (!b) {
+      const hero = name.startsWith('hero');
+      const big = name === 'titan' || name === 'pret' || name === 'krasue';
+      b = new SkinBatch(lib.chars.get(name)!, hero ? 4 : big ? 6 : name === 'runner' ? 130 : 90, this.quality, this.quality === 'low' ? null : hero ? 0x5fe8ff : big ? null : 0xff3b2a, hero);
+      b.begin();
+      this.skins.set(name, b);
+      this.root.add(b.group);
+    }
+    return b;
   }
 
   private weaponObject(id: WeaponId): THREE.Object3D {
     const glb = assets.models.get(id);
     if (glb) return glb.scene.clone(true);
-    const m = new THREE.Mesh(this.weaponGeo.get(id)!, this.mat);
+    const m = new THREE.Mesh(plainTint(lib.item(id).geo), this.mat);
     m.castShadow = true;
     return m;
   }
@@ -272,7 +270,6 @@ export class GameView {
     const w = this.world;
     const night = w.map.night;
     if (night && this.stage.torchCount < w.players.size) this.stage.setTorches(w.players.size);
-    this.heroRig.begin();
     this.heroGlb?.begin();
     for (const b of this.torchBeams) b.visible = false;
     let ti = 1;
@@ -281,13 +278,13 @@ export class GameView {
       if (!an) this.anims.set(q.id, (an = playerAnim()));
       const p = this.pose.reset();
       const col = playerColor(q.id);
-      posePlayer(p, q, an, col, this.time, dt);
+      const batch = this.skin(lib.hero(q.id));
+      posePlayer(p, batch.model, lib.clips, q, an, col, this.time, dt);
       const mine = q.id === w.me;
-      let idx = -1;
       if (this.heroGlb) {
         const act: Act = q.state !== 'up' ? 'death' : q.swingT < 0.3 ? 'attack' : an.speed > 0.6 ? 'run' : 'idle';
         this.heroGlb.put(q.id, q.x, 0, q.z, q.aim, p.pitch, 1, act, 1, dt);
-      } else idx = this.heroRig.push(p);
+      } else batch.push(p);
 
       // อาวุธในมือ
       let h = this.held.get(q.id);
@@ -299,26 +296,12 @@ export class GameView {
         this.held.set(q.id, h);
       }
       h.obj.visible = q.state === 'up';
-      const d = WEAPONS[q.weapon];
-      if (d.slot === 'melee' && idx >= 0) {
-        const pv = this.heroRig.pivots;
-        this.heroRig.boneMatrix(idx, B.fArmR, m4);
-        m4b.makeRotationX(Math.PI / 2 - 0.35).setPosition(pv[B.fArmR * 3]!, pv[B.fArmR * 3 + 1]! - 0.3, 0);
-        h.obj.matrix.multiplyMatrices(m4, m4b);
-      } else {
-        const kick = Math.max(0, 1 - q.shotT * 12);
-        const two = d.slot === 'primary';
-        const dip = q.reloading ? 0.35 : q.swingT < 0.28 ? 0.5 : 0;
-        m4.makeRotationY(q.aim).setPosition(q.x, p.bob, q.z);
-        e3.set(dip - kick * (two ? 0.05 : 0.16), q.reloading ? 0.25 : 0, 0);
-        m4b.makeRotationFromEuler(e3).setPosition(q.weapon === 'uzi' ? -0.21 : two ? -0.13 : -0.06, (two ? 1.24 : 1.37) - dip * 0.1, (two ? 0.34 : 0.6) - kick * 0.09);
-        h.obj.matrix.multiplyMatrices(m4, m4b);
-      }
+      h.obj.matrix.copy(an.gun);
       h.obj.matrixWorldNeedsUpdate = true;
 
       // วงสีใต้เท้า + ไฟฉาย
       const up = q.state === 'up';
-      this.decals.draw(DK.marker, q.x, q.z, mine ? 1.5 : 1.35, mine ? 1.5 : 1.35, 0, up ? col : 0xff3a2a, up ? (mine ? 0.55 : 0.8) : 1);
+      this.decals.draw(DK.marker, q.x, q.z, 1.3, 1.3, 0, up ? col : 0xff3a2a, up ? (mine ? 0.28 : 0.55) : 1);
       if (q.adren) {
         this.decals.draw(DK.glow, q.x, q.z, 4.4, 4.4, 0, 0xff3a5a, 0.55);
         if (Math.random() < dt * 30) this.particles.emit({ x: q.x + rnd(-0.3, 0.3), y: rnd(0.2, 1.5), z: q.z + rnd(-0.3, 0.3), vy: 1.6, life: 0.5, size: 0.22, color: 0xff4a6a, add: 1, hot: 1.8 });
@@ -326,6 +309,7 @@ export class GameView {
       if (night) {
         const slot = mine ? 0 : ti++;
         this.stage.torch(slot, q.x, q.z, q.aim, up);
+        if (q.id === w.me) this.stage.fill.position.set(q.x + 0.6, 3.2, q.z + 1.6);
         const b = this.torchBeams[slot];
         if (b && up) {
           b.visible = true;
@@ -341,7 +325,7 @@ export class GameView {
       this.anims.delete(id);
     }
     if (night) for (; ti < this.stage.torchCount; ti++) this.stage.torch(ti, 0, 0, 0, false);
-    this.heroRig.end();
+    for (const r of this.skins.values()) r.end();
     this.heroGlb?.end();
   }
 
@@ -356,6 +340,11 @@ export class GameView {
         if (r < 16) this.rockets.setMatrixAt(r++, m4.makeRotationY(a).setPosition(b.x, 1.25, b.z));
         this.particles.emit({ x: b.x - b.dx * 0.3, y: 1.25, z: b.z - b.dz * 0.3, vx: rnd(-0.5, 0.5), vy: rnd(0, 0.8), vz: rnd(-0.5, 0.5), life: 0.6, size: 0.35, grow: 2.6, color: 0xb0a8a0, alpha: 0.55, shape: SH.smoke });
         this.particles.emit({ x: b.x - b.dx * 0.3, y: 1.25, z: b.z - b.dz * 0.3, life: 0.14, size: 0.6, color: 0xffa23a, add: 1, hot: 2.4 });
+        continue;
+      }
+      if (b.w === 'flame') {
+        const k = 1 - b.left / WEAPONS.flame.range;
+        if (Math.random() < 0.55) this.particles.emit({ x: b.x, y: 1.2 - k * 0.3, z: b.z, vx: b.dx * 4, vy: rnd(0.2, 1.3), vz: b.dz * 4, life: 0.26 + k * 0.25, size: 0.35 + k * 0.9, grow: 1.4, color: Math.random() < 0.45 ? 0xff5a14 : 0xffb03a, add: 0.95, hot: 1.9, shape: SH.smoke, drag: 3 });
         continue;
       }
       const gone = WEAPONS[b.w].range - b.left;
@@ -408,7 +397,8 @@ export class GameView {
     for (const k of w.pickups.values()) {
       let m = this.pickMeshes.get(k.id);
       if (!m) {
-        m = new THREE.Mesh(this.pickGeo.get(k.kind)!, this.mat);
+        m = new THREE.Mesh(lib.item(PICK_ITEM[k.kind]).geo, this.mat);
+        if (k.kind !== 'supply') m.scale.setScalar(1.25);
         m.castShadow = true;
         m.position.set(k.x, k.kind === 'supply' ? 14 : 0.9, k.z);
         this.pickMeshes.set(k.id, m);
@@ -430,6 +420,96 @@ export class GameView {
     }
   }
 
+  /* ---------------- ป้อมปืนและภารกิจ ---------------- */
+
+  private readonly turretObj = new Map<number, { base: THREE.Object3D; gun: THREE.Mesh }>();
+  private readonly legGeo = plainTint(new THREE.CylinderGeometry(0.025, 0.035, 0.95, 6).translate(0, -0.475, 0).rotateX(0.62));
+  private readonly legMat = new THREE.MeshStandardMaterial({ color: 0x2c3034, roughness: 0.5, metalness: 0.6 });
+  private drawTurrets(dt: number): void {
+    const w = this.world;
+    for (const t of w.turrets.values()) {
+      let o = this.turretObj.get(t.id);
+      if (!o) {
+        const base = new THREE.Group();
+        for (let i = 0; i < 3; i++) {
+          const leg = new THREE.Mesh(this.legGeo, this.legMat);
+          leg.rotation.y = (i / 3) * 6.283;
+          leg.position.y = 0.8;
+          leg.castShadow = true;
+          base.add(leg);
+        }
+        const gun = new THREE.Mesh(plainTint(lib.item('m249').geo), this.mat);
+        gun.position.y = 0.92;
+        gun.castShadow = true;
+        base.add(gun);
+        base.position.set(t.x, 0, t.z);
+        this.root.add(base);
+        this.turretObj.set(t.id, (o = { base, gun }));
+      }
+      const k = Math.exp(-t.shotT * 30) * 0.06;
+      o.gun.rotation.y = t.a;
+      o.gun.position.x = -Math.sin(t.a) * k;
+      o.gun.position.z = -Math.cos(t.a) * k;
+      this.decals.draw(DK.marker, t.x, t.z, 1.5, 1.5, 0, playerColor(t.owner), 0.5);
+      if (t.ammo < 50 && Math.random() < dt * 4) this.particles.emit({ x: t.x, y: 1.1, z: t.z, vy: 0.8, life: 1, size: 0.2, grow: 2, color: 0x8a8a8a, alpha: 0.4, shape: SH.smoke });
+    }
+    for (const [id, o] of this.turretObj) {
+      if (w.turrets.has(id)) continue;
+      this.root.remove(o.base);
+      this.turretObj.delete(id);
+    }
+  }
+
+  private readonly goal: { mesh: THREE.Mesh; beam: THREE.Mesh }[] = [];
+  private drawMission(): void {
+    const w = this.world;
+    const m = w.mission;
+    for (const g of this.goal) g.mesh.visible = g.beam.visible = false;
+    if (!m) return;
+    if (m.kind === 'hunt') {
+      const z = w.zombies[m.slot];
+      if (z?.active && z.gen === m.gen) this.decals.draw(DK.ring, z.x, z.z, 3.4, 3.4, 0, 0xffb02a, 0.8, (this.time * 0.9) % 1);
+      return;
+    }
+    m.pts.forEach((p, i) => {
+      let g = this.goal[i];
+      if (!g) {
+        const mesh = new THREE.Mesh(lib.item('p_supply').geo, this.mat);
+        mesh.castShadow = true;
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 7, 16, 1, true).rotateX(Math.PI).translate(0, 3.5, 0), beamMaterial(0xffc62a, 0.55));
+        this.root.add(mesh, beam);
+        this.goal[i] = g = { mesh, beam };
+      }
+      if (m.kind === 'hold') {
+        g.beam.visible = true;
+        g.beam.position.set(p.x, 0, p.z);
+        this.decals.draw(DK.ring, p.x, p.z, MISSION.holdR * 2, MISSION.holdR * 2, 0, 0xffd21f, 0.9, m.k);
+        return;
+      }
+      if (p.s === 2 && m.kind === 'haul') return;
+      const gen = m.kind === 'gens';
+      g.mesh.geometry = plainTint(lib.item(gen ? 'pump' : 'p_supply').geo);
+      (g.mesh as THREE.Mesh).material = gen ? (this.propMat ??= solid(this.quality, lib.item('pump').set)) : this.mat;
+      g.mesh.visible = true;
+      const c = p.s === 1 ? w.players.get(p.by) : undefined;
+      if (c) {
+        // แบกไว้บนบ่า
+        g.mesh.position.set(c.x - Math.sin(c.aim) * 0.3, 1.45, c.z - Math.cos(c.aim) * 0.3);
+        g.mesh.rotation.y = c.aim;
+        g.mesh.scale.setScalar(0.72);
+        return;
+      }
+      g.mesh.scale.setScalar(gen ? 0.8 : 1);
+      g.mesh.position.set(p.x, 0, p.z);
+      g.mesh.rotation.y = i * 1.3;
+      const done = p.s === 2;
+      this.decals.draw(DK.glow, p.x, p.z, 4, 4, 0, done ? 0x3ddc7a : 0xffd21f, 0.5 + Math.sin(this.time * 4) * 0.15);
+      g.beam.visible = !done;
+      g.beam.position.set(p.x, 0, p.z);
+    });
+  }
+  private propMat: THREE.Material | null = null;
+
   private drawGround(): void {
     const w = this.world;
     for (const p of w.puddles) this.decals.draw(p.fire ? DK.fire : DK.acid, p.x, p.z, p.r * 2.5, p.r * 2.5, 0, p.fire ? 0xff7a2a : 0x7fc81f, Math.min(1, p.t * 1.5), 0, (p.x * 7.3) % 1);
@@ -445,6 +525,7 @@ export class GameView {
         this.decals.draw(DK.ring, p.x, p.z, 9, 9, 0, 0xffa21f, 0.5 + Math.sin(this.time * 20) * 0.3, (this.time * 1.6) % 1);
       }
     }
+    this.drawMission();
     if (w.map.night) for (const l of w.map.lights) if (l.y > 3) this.decals.draw(DK.glow, l.x, l.z, 6, 6, 0, l.color, 0.22);
   }
 
@@ -456,6 +537,13 @@ export class GameView {
     this.ambT = 0.12 / this.budget;
     // ฝุ่น/สะเก็ดไฟลอย
     this.particles.emit({ x: me.x + rnd(-14, 14), y: rnd(0.3, 3), z: me.z + rnd(-11, 9), vx: rnd(0.2, 0.9), vy: rnd(-0.05, 0.25), life: rnd(2.5, 5), size: rnd(0.04, 0.1), color: w.map.night ? 0xb8d0ff : 0xffcf9a, add: 1, alpha: 0.6, drag: 0 });
+    // ถังไฟริมทาง
+    for (const f of this.city.fires) {
+      if (Math.hypot(f.x - me.x, f.z - me.z) > 20) continue;
+      for (let i = 0; i < 2; i++) this.particles.emit({ x: f.x + rnd(-0.16, 0.16), y: rnd(0.8, 0.95), z: f.z + rnd(-0.16, 0.16), vx: rnd(-0.15, 0.3), vy: rnd(1.2, 2.4), life: rnd(0.35, 0.7), size: rnd(0.35, 0.6), grow: 0.2, color: Math.random() < 0.5 ? 0xff6a1a : 0xffb548, add: 0.95, hot: 1.9, shape: SH.smoke, drag: 0.4 });
+      if (Math.random() < 0.35) this.particles.emit({ x: f.x, y: 1.7, z: f.z, vx: 0.3, vy: 1.2, life: 2, size: 0.4, grow: 3, color: 0x1a1817, alpha: 0.35, shape: SH.smoke, drag: 0.3 });
+      if (Math.random() < 0.4) this.particles.emit({ x: f.x, y: 1, z: f.z, vx: rnd(-0.6, 0.9), vy: rnd(2, 3.4), vz: rnd(-0.6, 0.6), life: 1.1, size: 0.05, color: 0xffb040, add: 1, hot: 3, drag: 0.5 });
+    }
     // ซากรถยังมีควัน
     w.map.props.forEach((p, i) => {
       if (w.props[i]!.alive || PROPS[p.kind].boom !== 'car' || Math.hypot(p.x - me.x, p.z - me.z) > 18) return;
@@ -496,7 +584,7 @@ export class GameView {
     const acid = tone === 'acid';
     const near = this.near(x, z);
     this.stage.shake(clamp(1 - near / 24, 0, 1) * (acid ? 0.45 : 0.85));
-    this.stage.flash(x, 1.8, z, acid ? 0xa8ff3a : 0xffa040, acid ? 90 : 320, acid ? 0.3 : 0.5, r * 4);
+    this.stage.flash(x, 1.8, z, acid ? 0xa8ff3a : 0xffa040, acid ? 50 : 170, acid ? 0.3 : 0.5, r * 4);
     P.emit({ x, y: 0.9, z, life: 0.16, size: r * 2.1, color: acid ? 0xd8ff8a : 0xfff0c0, add: 1, hot: 3 });
     P.emit({ x, y: 0.4, z, life: 0.34, size: r * 0.7, grow: 3.2, color: acid ? 0xa8ff3a : 0xffc46a, add: 1, shape: SH.ring, alpha: 0.9, hot: 1.6 });
     for (let i = this.n(acid ? 18 : 26); i > 0; i--) {
@@ -529,6 +617,36 @@ export class GameView {
     const w = this.world;
     const P = this.particles;
     switch (f.k) {
+      case 'dash': {
+        const q = w.players.get(f.p);
+        if (!q) break;
+        for (let i = this.n(12); i > 0; i--) P.emit({ x: q.x + rnd(-0.3, 0.3), y: rnd(0.05, 0.5), z: q.z + rnd(-0.3, 0.3), vx: -Math.sin(f.a) * rnd(0.5, 3), vy: rnd(0.2, 1), vz: -Math.cos(f.a) * rnd(0.5, 3), life: 0.5, size: 0.4, grow: 2.2, color: w.map.night ? 0x8a98a4 : 0xa89a88, alpha: 0.4, shape: SH.smoke, drag: 2 });
+        break;
+      }
+      case 'tshot': {
+        const t = w.turrets.get(f.id);
+        if (!t) break;
+        const x = t.x + Math.sin(f.a) * 0.85;
+        const z = t.z + Math.cos(f.a) * 0.85;
+        P.emit({ x, y: 1, z, life: 0.05, size: 0.85, color: 0xffd890, add: 1, shape: SH.star, hot: 3 });
+        this.stage.flash(x, 1.3, z, 0xffb45a, 10, 0.06, 8);
+        this.shells.spawn(t.x, 0.95, t.z, -Math.cos(f.a) * 2 + rnd(-0.5, 0.5), 2.4, Math.sin(f.a) * 2 + rnd(-0.5, 0.5), 0.05, 0.05, 0.11, 0xe0b04a, 4);
+        break;
+      }
+      case 'arc': {
+        const n = 9;
+        for (let i = 0; i <= n; i++) {
+          const k = i / n;
+          P.emit({ x: f.x + (f.tx - f.x) * k + rnd(-0.14, 0.14), y: 1.15 + rnd(-0.14, 0.14), z: f.z + (f.tz - f.z) * k + rnd(-0.14, 0.14), life: 0.14, size: 0.3, color: 0x8fd4ff, add: 1, hot: 3 });
+        }
+        break;
+      }
+      case 'mdone':
+        for (let i = 0; i < 30; i++) P.emit({ x: f.x + rnd(-1.5, 1.5), y: rnd(0, 0.5), z: f.z + rnd(-1.5, 1.5), vy: rnd(1.5, 4.5), life: 1.1, size: 0.18, color: f.ok ? 0xffd21f : 0xff4a3a, add: 1, hot: 2, drag: 0.5 });
+        break;
+      case 'perk':
+        P.emit({ x: w.self.x, y: 0.5, z: w.self.z, life: 0.5, size: 1.4, grow: 3.5, color: 0xffd21f, add: 1, shape: SH.ring, hot: 2 });
+        break;
       case 'shot': {
         const d = WEAPONS[f.w];
         const sx = Math.sin(f.a);
@@ -544,7 +662,11 @@ export class GameView {
           if (Math.random() < 0.6) P.emit({ x, y: 1.3, z, vx: sx * 2, vy: 0.5, vz: sz * 2, life: 0.5, size: 0.22, grow: 3, color: 0xa8a29a, alpha: 0.24, shape: SH.smoke });
           if (big) for (let i = this.n(7); i > 0; i--) P.emit({ x, y: 1.27, z, vx: sx * rnd(4, 13) + rnd(-2, 2), vy: rnd(-1, 2), vz: sz * rnd(4, 13) + rnd(-2, 2), life: 0.2, size: 0.08, color: 0xffc060, add: 1, hot: 3 });
         }
-        this.stage.flash(f.x, 1.5, f.z, 0xffb45a, big ? 75 : 36, 0.075, 11);
+        if (f.w === 'flame') {
+          if (Math.random() < 0.4) this.stage.flash(f.x + sx * 3, 1.5, f.z + sz * 3, 0xff8a30, 26, 0.18, 12);
+          break;
+        }
+        this.stage.flash(f.x, 1.5, f.z, 0xffb45a, big ? 34 : 17, 0.075, 11);
         if (f.w !== 'magnum' && f.w !== 'bangfai') {
           const red = f.w === 'spas';
           this.shells.spawn(f.x - sx * 0.6, 1.25, f.z - sz * 0.6, -sz * rnd(2, 3.4) + rnd(-0.5, 0.5), rnd(2, 3.6), sx * rnd(2, 3.4) + rnd(-0.5, 0.5), 0.05, 0.05, red ? 0.13 : 0.1, red ? 0xc8202a : 0xe0b04a, 4);
@@ -624,7 +746,7 @@ export class GameView {
         const q = w.players.get(f.p);
         if (!q) break;
         P.emit({ x: q.x, y: 0.5, z: q.z, life: 0.5, size: 1.6, grow: 4, color: 0xff4a6a, add: 1, shape: SH.ring, hot: 2 });
-        this.stage.flash(q.x, 1.6, q.z, 0xff3a5a, 120, 0.5);
+        this.stage.flash(q.x, 1.6, q.z, 0xff3a5a, 60, 0.5);
         break;
       }
       case 'back':
@@ -644,7 +766,7 @@ export class GameView {
         break;
       case 'trap': {
         const a = w.map.traps[f.i]!;
-        this.stage.flash(a.x, 2, a.z, 0x6ac4ff, 160, 0.6, 14);
+        this.stage.flash(a.x, 2, a.z, 0x6ac4ff, 80, 0.6, 14);
         break;
       }
       case 'ping':
@@ -686,32 +808,35 @@ export class GameView {
     const yaw = pow > 0.1 ? Math.atan2(-f.dx, -f.dz) : f.a;
     const dir = facing > 0.3 ? -1 : 1;
     this.corpses.push({
-      kind: f.z, x: f.x, y: 0.01, z: f.y, vx: f.dx * rnd(0.5, 0.9) * Math.min(1.2, def.push + 0.15), vz: f.dz * rnd(0.5, 0.9) * Math.min(1.2, def.push + 0.15),
+      kind: f.z, model: lib.look(f.z, this.world.zombies[f.s]?.seed ?? seed), x: f.x, y: 0.01, z: f.y, vx: f.dx * rnd(0.5, 0.9) * Math.min(1.2, def.push + 0.15), vz: f.dz * rnd(0.5, 0.9) * Math.min(1.2, def.push + 0.15),
       vy: boom ? rnd(3.5, 7) : pow > 8 ? rnd(1.6, 3.2) : 0.5, yaw: dir < 0 ? wrapAngle(yaw + Math.PI) : yaw, scale: def.scale, seed, t: 0, dir, spin: boom ? rnd(-7, 7) : 0,
-      head: this.gore && crit && f.z !== 'golden' && !def.boss, arm: this.gore && boom ? Math.floor(rnd(0, 3)) : 0, char: boom ? 0.75 : f.f & KF.shock ? 0.6 : 0, shock: f.f & KF.shock ? 0.8 : 0,
-      tint: f.z === 'walker' ? SHIRTS[Math.floor(seed * SHIRTS.length)]! : 0xffffff,
+      head: this.gore && crit && f.z !== 'golden' && !def.boss, limb: this.gore && (boom || crit) ? Math.floor(rnd(0, 4)) : 0, tumble: 0, boom, char: boom ? 0.75 : f.f & KF.shock ? 0.6 : 0, shock: f.f & KF.shock ? 0.8 : 0,
+      tint: f.z === 'walker' ? SHIRTS[Math.floor((this.world.zombies[f.s]?.seed ?? seed) * 31.7) % SHIRTS.length]! : 0xffffff,
     });
   }
 
   dispose(): void {
     this.city.dispose();
-    for (const r of this.rigs.values()) r.dispose();
-    this.heroRig.dispose();
+    for (const r of this.skins.values()) r.dispose();
     this.particles.dispose();
     this.decals.dispose();
     this.shells.dispose();
     this.gibs.dispose();
-    for (const g of [...this.pickGeo.values(), ...this.weaponGeo.values()]) g.dispose();
     for (const m of [this.tracers, this.orbs, this.rockets, this.nadeMesh]) {
       m.geometry.dispose();
       m.dispose();
     }
+    for (const g of this.goal) {
+      g.beam.geometry.dispose();
+      (g.beam.material as THREE.Material).dispose();
+    }
+    this.legGeo.dispose();
+    this.legMat.dispose();
+    this.propMat?.dispose();
     this.mat.dispose();
     this.stage.scene.remove(this.root);
   }
 }
 const m4 = new THREE.Matrix4();
-const m4b = new THREE.Matrix4();
 const v3 = new THREE.Vector3();
 const c3 = new THREE.Color();
-const e3 = new THREE.Euler();

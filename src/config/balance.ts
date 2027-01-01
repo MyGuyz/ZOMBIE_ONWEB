@@ -1,3 +1,4 @@
+import { TURRET } from './extras.ts';
 import type { ZombieKind } from './zombies.ts';
 
 /** ค่าสมดุลทั่วไปของเกม — ผู้เล่น ร้านค้า เวฟ ดรอป */
@@ -48,12 +49,13 @@ export const UPGRADES: Record<UpgradeId, { name: string; desc: string; max: numb
 export const upgradePrice = (id: UpgradeId, lv: number): number =>
   Math.round((UPGRADES[id].price * (1 + lv * 0.8)) / 10) * 10;
 
-export type SupplyId = 'ammo' | 'med' | 'armor' | 'nade' | 'zone' | 'self';
+export type SupplyId = 'ammo' | 'med' | 'armor' | 'nade' | 'zone' | 'self' | 'turret';
 export const SUPPLIES: Record<SupplyId, { name: string; desc: string; price: number }> = {
   ammo: { name: 'กระสุนเต็มกระเป๋า', desc: 'เติมกระสุนอาวุธหลักที่ถืออยู่จนเต็ม', price: 0 },
   med: { name: 'ชุดปฐมพยาบาล', desc: 'ฟื้นพลังชีวิตเต็ม', price: 120 },
   armor: { name: 'เสื้อเกราะ', desc: 'เกราะ +50 ดูดซับดาเมจ 70%', price: 180 },
   nade: { name: 'ระเบิดมือ', desc: 'ระเบิดมือ +1 (พกได้ 5 ลูก)', price: 110 },
+  turret: { name: 'ป้อมปืนอัตโนมัติ', desc: 'วางไว้ที่ไหนก็ยิงให้เอง จนกระสุนหมด (พกได้ 2)', price: TURRET.price },
   zone: { name: 'ซ่อมแนวกันชน', desc: 'แนวกันชนของจุดปลอดภัยกลับมาเต็ม', price: 250 },
   self: { name: 'ยันต์คืนชีพ', desc: 'ลุกขึ้นเองได้ 1 ครั้งเมื่อล้ม', price: 900 },
 };
