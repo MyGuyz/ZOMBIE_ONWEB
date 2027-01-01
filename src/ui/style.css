@@ -162,7 +162,7 @@ tr.me td:first-child { color: var(--vinyl); }
 .zone .bar i { background: var(--mint); } .zone.broken { color: #ff8a7a; }
 .bonus.show { display: block; background: var(--sign); padding: 1px 12px; font-weight: 700; }
 .tr { right: calc(18px + var(--sr)); top: calc(16px + var(--st)); display: grid; grid-template-columns: auto auto; gap: 10px; justify-items: end; }
-.minimap { width: 168px; height: 168px; display: block; }
+.minimap { width: 168px; height: 168px; display: block; pointer-events: auto; }
 .pause { width: 46px; height: 46px; display: grid; place-items: center; background: rgba(16, 34, 43, .72); border: 0; border-radius: 5px; font-size: 20px; }
 .coins { display: flex; align-items: center; gap: 7px; font: 700 23px/1 var(--disp); color: var(--vinyl); }
 .tr .coins { grid-column: 1 / -1; position: relative; }

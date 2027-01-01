@@ -1,6 +1,6 @@
 import { MAP_IDS, getMap, type MapId } from '../config/maps.ts';
 import { bestOf, saveSettings, settings } from '../core/settings.ts';
-import { normalizeCode } from '../net/client.ts';
+import { ERR, ONLINE, normalizeCode } from '../net/client.ts';
 import type { Session } from '../net/session.ts';
 import { playerColor } from '../render/view.ts';
 import type { Mode } from '../sim/types.ts';
@@ -124,7 +124,7 @@ export class Screens {
     try {
       await job;
     } catch (e) {
-      this.error = (e as Error).message;
+      this.error = ERR[(e as Error).message] ?? ERR.net!;
     }
     this.busy = false;
     if (this.current === 'menu') this.menu();
@@ -162,11 +162,13 @@ export class Screens {
       this.title(),
       el('div', { class: 'panel' }, [
         this.nameField(), this.picker(true), err ?? '',
-        el('div', { class: 'row' }, [
-          this.btn(this.busy ? 'กำลังเปิดห้อง' : 'สร้างห้องชวนเพื่อน', 'main', () => void this.run(this.act.create()), this.busy),
-          this.btn('เล่นคนเดียว', 'second', () => this.act.solo(), this.busy),
-        ]),
-        el('div', { class: 'row join' }, [code, this.btn('เข้าห้องเพื่อน', 'quiet', go, this.busy)]),
+        ...(ONLINE ? [
+          el('div', { class: 'row' }, [
+            this.btn(this.busy ? 'กำลังเปิดห้อง' : 'สร้างห้องชวนเพื่อน', 'main', () => void this.run(this.act.create()), this.busy),
+            this.btn('เล่นคนเดียว', 'second', () => this.act.solo(), this.busy),
+          ]),
+          el('div', { class: 'row join' }, [code, this.btn('เข้าห้องเพื่อน', 'quiet', go, this.busy)]),
+        ] : [this.btn('เริ่มเล่น', 'main', () => this.act.solo()), el('p', { class: 'best' }, ['หน้านี้เป็นรุ่นลองเล่นคนเดียว ห้องออนไลน์ใช้ได้เมื่อนำเกมขึ้นเซิร์ฟเวอร์'])]),
       ]),
       el('div', { class: 'foot' }, [this.btn('วิธีเล่น', 'link', () => this.help()), this.btn('ตั้งค่า', 'link', () => this.options())]),
     ]));

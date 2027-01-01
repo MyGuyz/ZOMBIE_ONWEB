@@ -13,7 +13,8 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "deploy": "npm run build && wrangler deploy"
+    "build:solo": "vite build --mode solo --outDir dist-single",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-thai": "^6.0.0",

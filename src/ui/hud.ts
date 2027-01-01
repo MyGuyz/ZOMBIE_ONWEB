@@ -19,6 +19,7 @@ export class Hud {
   onPause: () => void = () => {};
   onShop: () => void = () => {};
   onSkip: () => void = () => {};
+  onPing: (x: number, z: number) => void = () => {};
 
   private readonly w: World;
   private readonly input: Input;
@@ -70,6 +71,7 @@ export class Hud {
     this.w = w;
     this.input = input;
     this.map = new Minimap(w);
+    this.map.onPing = (x, z) => this.onPing(x, z);
     const slots = el('div', { class: 'slots' });
     SLOTS.forEach((s, i) => {
       const count = el('small');

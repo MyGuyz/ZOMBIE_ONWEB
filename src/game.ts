@@ -219,6 +219,7 @@ export class Game {
     hud.onPause = () => this.openMenu();
     hud.onShop = () => this.openShop();
     hud.onSkip = () => w.request({ k: 'skip' });
+    hud.onPing = (x, z) => this.ping(x, z);
     hud.onWave = (start) => (start ? sounds.waveStart() : sounds.waveClear());
     this.shop.onClose = () => this.syncInput();
     w.onFx = (f) => this.onFx(f);
@@ -250,6 +251,7 @@ export class Game {
     this.demo = true;
     const info: StartInfo = { mode: 'endless', map: this.session.lobby.map };
     const w = new World(info, 1, '', true);
+    w.phase.wave = 6;
     w.request({ k: 'skip' });
     this.world = w;
     // เดินเวลาล่วงหน้าให้เปิดมาก็เจอฝูงแล้ว
@@ -310,6 +312,13 @@ export class Game {
     if (!this.world.hero.canShop || this.menuOpen || this.overShown) return;
     this.shop!.show();
     this.syncInput();
+  }
+  private pingAt = 0;
+  private ping(x: number, z: number): void {
+    if (this.time - this.pingAt < 0.7) return; // กันสแปมหมุดใส่เพื่อน
+    this.pingAt = this.time;
+    const r = (v: number): number => Math.round(v * 10) / 10;
+    this.world.emit({ k: 'ping', p: this.world.me, x: r(x), z: r(z) });
   }
   private syncInput(): void {
     const blocked = this.demo || this.menuOpen || this.overShown || !!this.shop?.open;
@@ -375,6 +384,7 @@ export class Game {
     const w = this.world;
     const m = this.input.mouse;
     const at = this.stage.pick(m.x, m.y, 1.2);
+    if (!this.input.blocked && this.input.hit('KeyT')) this.ping(at.x, at.z);
     this.input.fill(w.hero.cmd, { dx: at.x - w.self.x, dz: at.z - w.self.z }, settings.assist);
   }
 
@@ -417,7 +427,6 @@ export class Game {
     this.menuOpen = false;
     this.shop?.close();
     this.syncInput();
-    this.audio.play(w.over!.win ? 'wave_clear' : 'boss_roar', { vol: 0.8, echo: 0.5, rate: w.over!.win ? 1 : 0.6 });
     const record = submitBest(w.mode, w.map.id, w.self.score, w.phase.wave);
     this.screens.over(w, record);
   }

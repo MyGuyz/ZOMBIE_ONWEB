@@ -12,6 +12,7 @@ export class Minimap {
   private readonly w: World;
   private readonly s = 4;
   private acc = 1;
+  onPing: (x: number, z: number) => void = () => {};
   private pings: { x: number; z: number; c: string; t: number }[] = [];
 
   constructor(w: World) {
@@ -21,6 +22,12 @@ export class Minimap {
     this.canvas.width = this.canvas.height = SIZE * 2;
     this.canvas.setAttribute('aria-hidden', 'true');
     this.g = this.canvas.getContext('2d')!;
+    // แตะแผนที่ = ปักหมุดบอกเพื่อน (บนมือถือไม่มีปุ่ม T)
+    this.canvas.addEventListener('pointerdown', (e) => {
+      const r = this.canvas.getBoundingClientRect();
+      const at = (v: number, size: number): number => (v / size - 0.5) * 2 * VIEW;
+      this.onPing(w.self.x + at(e.clientX - r.left, r.width), w.self.z + at(e.clientY - r.top, r.height));
+    });
     const m = w.map;
     const s = this.s;
     this.base = document.createElement('canvas');

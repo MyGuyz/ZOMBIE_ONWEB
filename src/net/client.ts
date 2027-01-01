@@ -12,6 +12,9 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const randomCode = (): string => Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
 export const normalizeCode = (s: string): string => s.toUpperCase().replace(/[^A-HJ-NP-Z]/g, '').slice(0, 4);
 
+/** รุ่นไฟล์นิ่งที่ไม่มีเซิร์ฟเวอร์ห้อง (npm run build:solo) */
+export const ONLINE = import.meta.env?.VITE_SOLO !== '1';
+
 export const ERR: Record<string, string> = {
   'no-room': 'ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง หรือให้เพื่อนสร้างห้องใหม่',
   full: 'ห้องเต็มแล้ว (สูงสุด 4 คน)',
